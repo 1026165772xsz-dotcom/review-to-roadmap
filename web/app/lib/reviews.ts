@@ -1,6 +1,20 @@
-import type { Review } from "./pipeline-types";
+import type {
+  AppSearchCandidate,
+  Review,
+  Storefront,
+} from "./pipeline-types";
 
 type LabelValue = { label?: unknown } | string | number | null | undefined;
+
+type RssEntry = {
+  id?: LabelValue;
+  content?: LabelValue;
+  title?: LabelValue;
+  "im:rating"?: LabelValue;
+  author?: { name?: LabelValue };
+  "im:version"?: LabelValue;
+  updated?: LabelValue;
+};
 
 function label(value: LabelValue): string {
   if (value && typeof value === "object" && "label" in value) {
@@ -9,10 +23,11 @@ function label(value: LabelValue): string {
   return String(value ?? "").trim();
 }
 
-export function extractAppId(appUrl: string): {
-  appId: string;
-  warning: string | null;
-} {
+export type AppStoreLinkReference =
+  | { kind: "detail"; appId: string; storefront: Storefront }
+  | { kind: "search"; searchTerm: string; storefront: Storefront };
+
+export function parseAppStoreLink(appUrl: string): AppStoreLinkReference {
   let parsed: URL;
   try {
     parsed = new URL(appUrl);
@@ -24,22 +39,97 @@ export function extractAppId(appUrl: string): {
     throw new Error("仅支持 apps.apple.com 链接。");
   }
 
-  const match = parsed.pathname.match(/\/id(\d+)(?:\/|$)/);
-  if (!match) {
-    throw new Error("链接中没有找到数字 App ID。");
+  const region = parsed.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+  const storefront = region === "us" || region === "cn" ? region : null;
+  if (!storefront) {
+    throw new Error(
+      `链接中的商店区域 ${region || "未知"} 暂不支持，目前可识别美国区 /us/ 和中国区 /cn/。`,
+    );
   }
 
-  const storefront = parsed.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
-  return {
-    appId: match[1],
-    warning:
-      storefront === "us"
-        ? null
-        : `输入链接的商店区域是 ${storefront || "未知"}；评论仍强制从美国区获取。`,
-  };
+  const match = parsed.pathname.match(/\/id(\d+)(?:\/|$)/);
+  if (match) {
+    return { kind: "detail", appId: match[1], storefront };
+  }
+
+  const searchTerm = parsed.searchParams.get("term")?.trim();
+  if (parsed.pathname.includes("/search") && searchTerm) {
+    return { kind: "search", searchTerm, storefront };
+  }
+
+  throw new Error(
+    "该链接既不是应用详情页，也不是带搜索词的 App Store 搜索页。请复制包含 /id数字 的详情链接，或完整的搜索结果链接。",
+  );
 }
 
-function normalizeRssEntry(entry: Record<string, any>, appId: string): Review | null {
+export function extractAppId(appUrl: string): {
+  appId: string;
+  storefront: Storefront;
+} {
+  const reference = parseAppStoreLink(appUrl);
+  if (reference.kind !== "detail") {
+    throw new Error("该链接是搜索结果页，需要先选择具体应用。");
+  }
+  return { appId: reference.appId, storefront: reference.storefront };
+}
+
+export async function searchApps(
+  searchTerm: string,
+  storefront: Storefront,
+): Promise<AppSearchCandidate[]> {
+  const response = await fetch(
+    `https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}` +
+      `&country=${storefront}&entity=software&limit=8`,
+    { signal: AbortSignal.timeout(20_000) },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `${storefront === "us" ? "美国区" : "中国区"}应用搜索失败（${response.status}）。`,
+    );
+  }
+  const payload = (await response.json()) as {
+    results?: Array<Record<string, unknown>>;
+  };
+  return (payload.results ?? [])
+    .map((item) => ({
+      appId: String(item.trackId ?? ""),
+      appName: String(item.trackName ?? "").trim(),
+      appUrl: String(item.trackViewUrl ?? ""),
+      sellerName: String(item.sellerName ?? "").trim(),
+      bundleId: String(item.bundleId ?? "").trim(),
+      primaryGenreName: String(item.primaryGenreName ?? "").trim(),
+    }))
+    .filter((item) => item.appId && item.appName);
+}
+
+export async function lookupAppName(
+  appId: string,
+  storefront: Storefront,
+): Promise<string | null> {
+  try {
+    const response = await fetch(
+      `https://itunes.apple.com/lookup?id=${encodeURIComponent(appId)}&country=${storefront}`,
+      {
+        headers: { "User-Agent": "Review-Intelligence-Workbench/0.2" },
+        signal: AbortSignal.timeout(12_000),
+      },
+    );
+    if (!response.ok) return null;
+    const payload = (await response.json()) as {
+      results?: Array<{ trackName?: unknown }>;
+    };
+    const name = String(payload.results?.[0]?.trackName ?? "").trim();
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeRssEntry(
+  entry: RssEntry,
+  appId: string,
+  storefront: Storefront,
+): Review | null {
   const reviewId = label(entry.id);
   const body = label(entry.content);
   const title = label(entry.title);
@@ -56,30 +146,39 @@ function normalizeRssEntry(entry: Record<string, any>, appId: string): Review | 
     title,
     body,
     date: label(entry.updated),
-    territory: "US",
-    sourceUrl: `https://itunes.apple.com/us/review?id=${appId}&type=Purple%20Software`,
+    territory: storefront.toUpperCase(),
+    sourceUrl: `https://itunes.apple.com/${storefront}/review?id=${appId}&type=Purple%20Software`,
   };
 }
 
-export async function collectUsReviews(
+export async function collectStorefrontReviews(
   appId: string,
-  maxPages: number,
+  storefront: Storefront,
+  options: {
+    reviewLimit: number;
+    dateFrom: string;
+    dateTo: string;
+    maxPages?: number;
+  },
 ): Promise<{ reviews: Review[]; completedPages: number; partial: boolean }> {
   const reviews: Review[] = [];
   const seenPageSignatures = new Set<string>();
   let completedPages = 0;
   let partial = false;
+  const maxPages = Math.min(Math.max(options.maxPages ?? 10, 1), 10);
+  const fromTime = Date.parse(`${options.dateFrom}T00:00:00.000Z`);
+  const toTime = Date.parse(`${options.dateTo}T23:59:59.999Z`);
 
   for (let page = 1; page <= maxPages; page += 1) {
     const url =
-      `https://itunes.apple.com/us/rss/customerreviews/page=${page}/` +
+      `https://itunes.apple.com/${storefront}/rss/customerreviews/page=${page}/` +
       `id=${appId}/sortby=mostrecent/json`;
 
     let response: Response | null = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         response = await fetch(url, {
-          headers: { "User-Agent": "Review-to-PRD-Workbench/0.1" },
+          headers: { "User-Agent": "Review-Intelligence-Workbench/0.2" },
           signal: AbortSignal.timeout(20_000),
         });
         if (response.ok) break;
@@ -93,17 +192,19 @@ export async function collectUsReviews(
     if (!response?.ok) {
       partial = reviews.length > 0;
       if (reviews.length === 0) {
-        throw new Error(`美国区评论收集失败（第 ${page} 页）。`);
+        throw new Error(
+          `${storefront === "us" ? "美国区" : "中国区"}评论收集失败（第 ${page} 页）。`,
+        );
       }
       break;
     }
 
     const payload = (await response.json()) as { feed?: { entry?: unknown } };
     const entries = Array.isArray(payload.feed?.entry)
-      ? (payload.feed?.entry as Array<Record<string, any>>)
+      ? (payload.feed.entry as RssEntry[])
       : [];
     const pageReviews = entries
-      .map((entry) => normalizeRssEntry(entry, appId))
+      .map((entry) => normalizeRssEntry(entry, appId, storefront))
       .filter((review): review is Review => Boolean(review));
 
     if (pageReviews.length === 0) break;
@@ -115,6 +216,18 @@ export async function collectUsReviews(
     seenPageSignatures.add(signature);
     reviews.push(...pageReviews);
     completedPages = page;
+
+    const inRangeCount = reviews.filter((review) => {
+      const time = Date.parse(review.date);
+      return time >= fromTime && time <= toTime;
+    }).length;
+    const pageDates = pageReviews
+      .map((review) => Date.parse(review.date))
+      .filter((time) => !Number.isNaN(time));
+    const oldestPageTime = pageDates.length ? Math.min(...pageDates) : null;
+
+    if (inRangeCount >= options.reviewLimit) break;
+    if (oldestPageTime !== null && oldestPageTime < fromTime) break;
 
     if (page < maxPages) {
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -150,7 +263,7 @@ export function cleanReviews(rawReviews: Review[]): {
       title: String(source.title || "").normalize("NFKC").trim(),
       body: String(source.body || "").normalize("NFKC").trim(),
       version: String(source.version || "unknown").trim(),
-      territory: "US",
+      territory: String(source.territory || "US").toUpperCase(),
       rating: Number(source.rating),
       date: new Date(source.date).toISOString(),
     };
@@ -171,6 +284,23 @@ export function cleanReviews(rawReviews: Review[]): {
   }
 
   return { cleanedReviews, duplicateReviewIds };
+}
+
+export function filterReviewsForScope(
+  reviews: Review[],
+  dateFrom: string,
+  dateTo: string,
+  reviewLimit: number,
+): Review[] {
+  const fromTime = Date.parse(`${dateFrom}T00:00:00.000Z`);
+  const toTime = Date.parse(`${dateTo}T23:59:59.999Z`);
+  return reviews
+    .filter((review) => {
+      const time = Date.parse(review.date);
+      return time >= fromTime && time <= toTime;
+    })
+    .sort((left, right) => Date.parse(right.date) - Date.parse(left.date))
+    .slice(0, reviewLimit);
 }
 
 export function describeReviews(reviews: Review[]) {
@@ -210,7 +340,10 @@ export function describeReviews(reviews: Review[]) {
   };
 }
 
-export function normalizeImportedReviews(input: unknown[]): Review[] {
+export function normalizeImportedReviews(
+  input: unknown[],
+  storefront: Storefront,
+): Review[] {
   return input.map((row, index) => {
     const item = row as Record<string, unknown>;
     const reviewId = String(item.review_id ?? item.reviewId ?? `import:${index + 1}`);
@@ -237,9 +370,8 @@ export function normalizeImportedReviews(input: unknown[]): Review[] {
       title,
       body,
       date,
-      territory: "US",
+      territory: storefront.toUpperCase(),
       sourceUrl: String(item.source_url ?? item.sourceUrl ?? "imported-file"),
     };
   });
 }
-

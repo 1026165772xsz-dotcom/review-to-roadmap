@@ -24,25 +24,30 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(origin),
-    title: "Review → Roadmap | Evidence Workbench",
+    title: "Review Intelligence | App Store 产品分析",
     description:
-      "Turn App Store reviews into evidence-grounded findings, a PRD, and traceable test cases.",
+      "将 App Store 用户评论转化为问题发现、产品需求、版本规划和测试用例。",
     icons: {
       icon: "/favicon.svg",
       shortcut: "/favicon.svg",
     },
     openGraph: {
       title: "Review Intelligence",
-      description:
-        "Evidence-driven App Store analysis from reviews to findings, requirements, and tests.",
+      description: "App Store 评论分析、产品需求规划与测试设计平台。",
       type: "website",
-      images: [{ url: image, width: 1664, height: 948, alt: "Review Intelligence evidence-to-roadmap platform" }],
+      images: [
+        {
+          url: image,
+          width: 1664,
+          height: 948,
+          alt: "Review Intelligence App Store 产品分析平台",
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title: "Review Intelligence",
-      description:
-        "Evidence-driven App Store analysis from reviews to findings, requirements, and tests.",
+      description: "App Store 评论分析、产品需求规划与测试设计平台。",
       images: [image],
     },
   };
@@ -55,9 +60,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         {children}
       </body>
     </html>

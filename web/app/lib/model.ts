@@ -61,6 +61,11 @@ const MODEL_SCHEMA = {
           "id",
           "title",
           "description",
+          "userProblem",
+          "analysis",
+          "solution",
+          "inScope",
+          "outOfScope",
           "priority",
           "release",
           "findingIds",
@@ -71,6 +76,11 @@ const MODEL_SCHEMA = {
           id: { type: "string" },
           title: { type: "string" },
           description: { type: "string" },
+          userProblem: { type: "string" },
+          analysis: { type: "string" },
+          solution: { type: "string" },
+          inScope: { type: "array", items: { type: "string" } },
+          outOfScope: { type: "array", items: { type: "string" } },
           priority: { type: "string", enum: ["P0", "P1", "P2"] },
           release: { type: "string" },
           findingIds: { type: "array", items: { type: "string" } },
@@ -112,7 +122,14 @@ const MODEL_SCHEMA = {
           title: { type: "string" },
           type: {
             type: "string",
-            enum: ["positive", "negative", "boundary", "failure", "accessibility", "analytics"],
+            enum: [
+              "positive",
+              "negative",
+              "boundary",
+              "failure",
+              "accessibility",
+              "analytics",
+            ],
           },
           requirementIds: { type: "array", items: { type: "string" } },
           reviewIds: { type: "array", items: { type: "string" } },
@@ -125,13 +142,22 @@ const MODEL_SCHEMA = {
   },
 } as const;
 
-const INSTRUCTIONS = `You are an evidence-first product analyst.
-Discover themes dynamically from the supplied reviews and analysis goal. Do not use a
-predefined app taxonomy. Separate observations from interpretation. Every finding must
-cite supplied review IDs, include contradictory reviews when present, and state
-uncertainty. Do not infer product behavior that reviews do not support. Build a staged
-release plan, a concise PRD, and test cases that verify the linked requirements. Keep
-IDs stable and use THM-, FND-, REQ-, and TC- prefixes. Return only the requested schema.`;
+const INSTRUCTIONS = `你是一名以用户证据为基础的资深产品分析师。
+请根据输入的评论和分析目标动态发现主题，不得使用预设的应用分类法、固定关键词映射或硬编码的问题清单。
+
+输出语言要求：
+- 除评论 ID、需求 ID、版本号、模型或产品专有名词，以及被引用的评论原文外，所有面向用户的内容必须使用简体中文。
+- 主题名称、发现、矛盾与不确定性说明、PRD、需求分析、方案、范围、验收标准和测试用例必须为中文。
+
+证据要求：
+- 区分评论事实、统计结果和模型推断。
+- 每项发现必须引用输入中真实存在的评论 ID，列出支持证据；发现相反反馈时列入 contradictoryReviewIds。
+- supportCount 必须等于支持评论 ID 的数量。证据不足时降低置信度并明确说明不确定性，不得补造事实。
+- 每项需求必须按“用户问题 → 需求分析 → 解决方案”组织，并分别说明范围内、范围外、优先级和版本。
+- 每项需求必须关联发现和评论；每个测试用例必须关联需求和来源评论，并验证验收标准。
+- 如范围过大，请拆分为多个可交付版本。
+
+ID 使用 THM-、FND-、REQ-、TC- 前缀。只返回符合给定 JSON Schema 的 JSON。`;
 
 type ApiMode = "responses" | "chat_completions";
 type StructuredOutput = "json_schema" | "json_object";
@@ -146,8 +172,7 @@ export type ModelConfig = {
 
 export function getModelConfig(): ModelConfig {
   const baseUrl = (
-    process.env.AI_BASE_URL ||
-    "https://api.openai.com/v1"
+    process.env.AI_BASE_URL || "https://api.openai.com/v1"
   ).replace(/\/+$/, "");
   const parsed = new URL(baseUrl);
   const isLocal =
@@ -159,7 +184,9 @@ export function getModelConfig(): ModelConfig {
     parsed.search ||
     parsed.hash
   ) {
-    throw new Error("AI_BASE_URL 必须是无账号、查询参数或片段的 HTTPS 地址（本机可用 HTTP）。");
+    throw new Error(
+      "AI_BASE_URL 必须是没有账号、查询参数或片段的 HTTPS 地址（本机可使用 HTTP）。",
+    );
   }
 
   const apiMode = (process.env.AI_API_MODE ||
@@ -175,16 +202,28 @@ export function getModelConfig(): ModelConfig {
       process.env.AI_PROVIDER ||
       (baseUrl === "https://api.openai.com/v1" ? "openai" : "openai-compatible"),
     apiKey: process.env.AI_API_KEY || process.env.OPENAI_API_KEY || null,
-    model:
-      process.env.AI_MODEL ||
-      process.env.OPENAI_MODEL ||
-      "gpt-5.6-terra",
+    model: process.env.AI_MODEL || process.env.OPENAI_MODEL || "gpt-5.6-terra",
     baseUrl,
     apiMode,
   };
 }
 
-function responsesText(payload: any): string {
+type ResponsesPayload = {
+  output_text?: unknown;
+  output?: Array<{
+    content?: Array<{ type?: unknown; text?: unknown }>;
+  }>;
+};
+
+type ChatCompletionsPayload = {
+  choices?: Array<{
+    message?: {
+      content?: string | Array<{ text?: unknown }>;
+    };
+  }>;
+};
+
+function responsesText(payload: ResponsesPayload): string {
   if (typeof payload.output_text === "string") return payload.output_text;
   for (const item of payload.output ?? []) {
     for (const content of item.content ?? []) {
@@ -196,7 +235,7 @@ function responsesText(payload: any): string {
   throw new Error("模型响应中没有结构化文本。");
 }
 
-function chatCompletionText(payload: any): string {
+function chatCompletionText(payload: ChatCompletionsPayload): string {
   const content = payload?.choices?.[0]?.message?.content;
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -266,6 +305,7 @@ function reviewInput(goal: string, reviews: Review[]) {
       rating: review.rating,
       version: review.version,
       date: review.date,
+      territory: review.territory,
       title: review.title,
       body: review.body,
     })),
@@ -291,19 +331,20 @@ export async function generateArtifacts(
       `${config.baseUrl}/responses`,
       config.apiKey,
       {
-      model: config.model,
-      reasoning: { effort: "low" },
-      instructions: INSTRUCTIONS,
-      input: JSON.stringify(reviewInput(goal, reviews)),
-      text: {
-        format: {
-          type: "json_schema",
-          name: "review_product_analysis",
-          strict: true,
-          schema: MODEL_SCHEMA,
+        model: config.model,
+        reasoning: { effort: "low" },
+        instructions: INSTRUCTIONS,
+        input: JSON.stringify(reviewInput(goal, reviews)),
+        text: {
+          format: {
+            type: "json_schema",
+            name: "review_product_analysis",
+            strict: true,
+            schema: MODEL_SCHEMA,
+          },
         },
       },
-    });
+    );
     if (!response.ok) {
       const detail = safeErrorDetail(await response.text(), config.apiKey);
       throw new Error(`模型调用失败（${response.status}）：${detail}`);
@@ -421,8 +462,7 @@ export function validateAndRepairArtifacts(
       const contradictoryReviewIds = [
         ...new Set(
           finding.contradictoryReviewIds.filter((id) => {
-            const valid =
-              reviewIds.has(id) && !evidenceReviewIds.includes(id);
+            const valid = reviewIds.has(id) && !evidenceReviewIds.includes(id);
             if (!valid) invalidFindingLinks += 1;
             return valid;
           }),
@@ -456,7 +496,7 @@ export function validateAndRepairArtifacts(
       return {
         ...requirement,
         id: `REQ-${String(index + 1).padStart(3, "0")}`,
-        findingIds: linkedFindingIds,
+        findingIds: [...new Set(linkedFindingIds)],
         reviewIds: [...new Set(linkedReviews)],
       };
     })
@@ -477,7 +517,7 @@ export function validateAndRepairArtifacts(
       return {
         ...test,
         id: `TC-${String(index + 1).padStart(3, "0")}`,
-        requirementIds: linkedRequirementIds,
+        requirementIds: [...new Set(linkedRequirementIds)],
         reviewIds: [...new Set(linkedReviews)],
       };
     })
@@ -496,6 +536,7 @@ export function validateAndRepairArtifacts(
   const removedFindings = source.findings.length - findings.length;
   const removedRequirements = source.requirements.length - requirements.length;
   const removedTests = source.testCases.length - testCases.length;
+
   const checks = [
     {
       name: "样本充分性",
@@ -511,10 +552,9 @@ export function validateAndRepairArtifacts(
       detail: `${findings.length} 项发现保留了有效评论证据。`,
     },
     {
-      name: "需求可追溯性",
-      status:
-        requirements.length > 0 ? ("passed" as const) : ("failed" as const),
-      detail: `${requirements.length} 项需求链接到有效发现。`,
+      name: "需求关联完整性",
+      status: requirements.length > 0 ? ("passed" as const) : ("failed" as const),
+      detail: `${requirements.length} 项需求已关联到有效发现和评论。`,
     },
     {
       name: "矛盾证据识别",
@@ -538,13 +578,16 @@ export function validateAndRepairArtifacts(
     {
       name: "测试覆盖率",
       status:
-        uncoveredRequirements.length === 0 ? ("passed" as const) : ("warning" as const),
+        uncoveredRequirements.length === 0
+          ? ("passed" as const)
+          : ("warning" as const),
       detail:
         uncoveredRequirements.length === 0
           ? "所有需求至少被一个测试用例覆盖。"
           : `${uncoveredRequirements.length} 项需求尚无测试覆盖。`,
     },
   ];
+
   const revisions = [
     {
       id: "REV-001",
@@ -555,7 +598,7 @@ export function validateAndRepairArtifacts(
       artifact: "finding" as const,
       detail:
         invalidThemeLinks + invalidFindingLinks > 0
-          ? `删除 ${invalidThemeLinks + invalidFindingLinks} 个不存在或冲突的评论引用。`
+          ? `删除 ${invalidThemeLinks + invalidFindingLinks} 个不存在或重复冲突的评论引用。`
           : "所有主题与发现引用的评论 ID 均存在于本次清洗样本。",
     },
     {
@@ -567,7 +610,7 @@ export function validateAndRepairArtifacts(
       artifact: "finding" as const,
       detail:
         correctedSupportCounts > 0
-          ? `重新计算 ${correctedSupportCounts} 项发现的支持样本数，以确定性计数覆盖模型声明。`
+          ? `重新计算 ${correctedSupportCounts} 项发现的支持样本数。`
           : "模型声明的支持样本数与确定性复算一致。",
     },
     {
@@ -580,7 +623,7 @@ export function validateAndRepairArtifacts(
       detail:
         removedFindings + removedRequirements + removedTests > 0
           ? `移除 ${removedFindings} 项无证据发现、${removedRequirements} 项无有效发现需求和 ${removedTests} 个无有效需求测试。`
-          : "没有发现需要因证据链断裂而删除的交付物。",
+          : "没有发现因证据关联断裂而需要删除的交付物。",
     },
     {
       id: "REV-004",
@@ -591,8 +634,8 @@ export function validateAndRepairArtifacts(
       artifact: "test" as const,
       detail:
         invalidRequirementLinks + invalidTestLinks > 0
-          ? `修正 ${invalidRequirementLinks} 个需求链接与 ${invalidTestLinks} 个测试链接；下游评论来源已从有效上游重新推导。`
-          : "需求与测试链接有效；评论来源已从验证后的上游证据重新推导。",
+          ? `修正 ${invalidRequirementLinks} 个需求关联与 ${invalidTestLinks} 个测试关联。`
+          : "需求与测试关联有效，评论来源已从验证后的上游证据重新推导。",
     },
   ];
 

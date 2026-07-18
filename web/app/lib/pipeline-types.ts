@@ -10,6 +10,17 @@ export type Review = {
   sourceUrl: string;
 };
 
+export type Storefront = "us" | "cn";
+
+export type AppSearchCandidate = {
+  appId: string;
+  appName: string;
+  appUrl: string;
+  sellerName: string;
+  bundleId: string;
+  primaryGenreName: string;
+};
+
 export type Theme = {
   id: string;
   label: string;
@@ -32,6 +43,11 @@ export type Requirement = {
   id: string;
   title: string;
   description: string;
+  userProblem: string;
+  analysis: string;
+  solution: string;
+  inScope: string[];
+  outOfScope: string[];
   priority: "P0" | "P1" | "P2";
   release: string;
   findingIds: string[];
@@ -70,14 +86,21 @@ export type RunResult = {
   source: {
     kind: "app_store_rss" | "import";
     appId: string | null;
-    storefront: "us";
+    appName: string;
+    storefront: Storefront;
     collectedAt: string;
+    requestedReviewCount: number;
     requestedPages: number;
     completedPages: number;
     partial: boolean;
   };
   scope: {
     goal: string;
+    reviewLimit: number;
+    dateRange: {
+      from: string;
+      to: string;
+    };
     warnings: string[];
   };
   rawReviews: Review[];

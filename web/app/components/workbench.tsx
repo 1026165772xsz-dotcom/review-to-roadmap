@@ -2,17 +2,22 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type {
+  AppSearchCandidate,
   Finding,
   Requirement,
   Review,
   RunResult,
+  Storefront,
+  TestCase,
 } from "../lib/pipeline-types";
 
 const EXAMPLE_URL =
   "https://apps.apple.com/us/app/workout-for-women-home-gym/id839285684";
 const EXAMPLE_GOAL =
-  "重点分析低评分评价中的订阅转化、付费墙透明度和锻炼可用性；关注最近版本，并明确冲突证据与数据限制。";
+  "重点分析低评分评论中的订阅转化、付费透明度和锻炼可用性；关注最近版本，并明确矛盾证据与数据限制。";
+const HISTORY_KEY = "review-intelligence:validated-runs:v1";
 
+type Screen = "home" | "history" | "report";
 type ArtifactTab =
   | "overview"
   | "raw"
@@ -37,44 +42,44 @@ const artifactGroups: Array<{
   items: Array<{ id: ArtifactTab; label: string; icon: string }>;
 }> = [
   {
-    label: "数据层",
+    label: "数据",
     items: [
-      { id: "overview", label: "运行概览", icon: "⌂" },
+      { id: "overview", label: "分析概览", icon: "◫" },
       { id: "raw", label: "原始评论", icon: "≡" },
       { id: "cleaned", label: "清洗数据", icon: "✓" },
     ],
   },
   {
-    label: "语义分析",
+    label: "分析",
     items: [
-      { id: "themes", label: "动态分类", icon: "◇" },
-      { id: "findings", label: "问题发现", icon: "◎" },
+      { id: "themes", label: "动态分类", icon: "◆" },
+      { id: "findings", label: "问题发现", icon: "●" },
     ],
   },
   {
     label: "产品交付",
     items: [
-      { id: "roadmap", label: "版本路线图", icon: "↗" },
-      { id: "prd", label: "PRD 草案", icon: "▤" },
-      { id: "tests", label: "测试用例", icon: "⊞" },
+      { id: "roadmap", label: "版本规划", icon: "→" },
+      { id: "prd", label: "PRD", icon: "▣" },
+      { id: "tests", label: "测试用例", icon: "◇" },
     ],
   },
   {
-    label: "质量治理",
+    label: "质量",
     items: [
-      { id: "trace", label: "追溯矩阵", icon: "⌘" },
-      { id: "audit", label: "验证与修订", icon: "⚑" },
+      { id: "trace", label: "关联矩阵", icon: "◎" },
+      { id: "audit", label: "验证记录", icon: "⚙" },
     ],
   },
 ];
 
 const waitingStages = [
-  ["范围", "解析目标与约束"],
-  ["收集", "读取美国区评论"],
-  ["清洗", "规范化与去重"],
-  ["分类", "模型动态发现主题"],
-  ["规划", "生成 PRD 与测试"],
-  ["验证", "修复证据链"],
+  ["确定范围", "解析目标与限制"],
+  ["收集评论", "读取链接对应商店数据"],
+  ["清洗去重", "规范字段和重复项"],
+  ["动态分类", "模型发现主题与问题"],
+  ["产品规划", "生成 PRD 与测试"],
+  ["关联校验", "复核评论到测试链路"],
 ];
 
 function parseCsv(text: string): Array<Record<string, string>> {
@@ -87,8 +92,9 @@ function parseCsv(text: string): Array<Record<string, string>> {
     if (char === '"' && quoted && text[index + 1] === '"') {
       field += '"';
       index += 1;
-    } else if (char === '"') quoted = !quoted;
-    else if (char === "," && !quoted) {
+    } else if (char === '"') {
+      quoted = !quoted;
+    } else if (char === "," && !quoted) {
       row.push(field);
       field = "";
     } else if ((char === "\n" || char === "\r") && !quoted) {
@@ -97,7 +103,9 @@ function parseCsv(text: string): Array<Record<string, string>> {
       if (row.some((value) => value.trim())) rows.push(row);
       row = [];
       field = "";
-    } else field += char;
+    } else {
+      field += char;
+    }
   }
   row.push(field);
   if (row.some((value) => value.trim())) rows.push(row);
@@ -107,6 +115,276 @@ function parseCsv(text: string): Array<Record<string, string>> {
       headers.map((header, index) => [header, values[index] ?? ""]),
     ),
   );
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return value;
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function appNameOf(result: RunResult) {
+  return result.source.appName || "应用名称未获取";
+}
+
+function storefrontLabel(storefront: Storefront) {
+  return storefront === "us" ? "美国区" : "中国区";
+}
+
+function inferLinkContext(value: string): {
+  storefront: Storefront | null;
+  kind: "detail" | "search" | "unknown";
+} {
+  try {
+    const parsed = new URL(value);
+    const region = parsed.pathname.split("/").filter(Boolean)[0];
+    const storefront = region === "us" || region === "cn" ? region : null;
+    const kind = /\/id\d+(?:\/|$)/.test(parsed.pathname)
+      ? "detail"
+      : parsed.pathname.includes("/search") && parsed.searchParams.get("term")
+        ? "search"
+        : "unknown";
+    return { storefront, kind };
+  } catch {
+    return { storefront: null, kind: "unknown" };
+  }
+}
+
+function localDateString(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function dateOffset(days: number) {
+  const date = new Date();
+  date.setHours(12, 0, 0, 0);
+  date.setDate(date.getDate() + days);
+  return localDateString(date);
+}
+
+function dateFromString(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day, 12, 0, 0, 0);
+}
+
+function DateRangePicker({
+  from,
+  to,
+  disabled,
+  onChange,
+}: {
+  from: string;
+  to: string;
+  disabled: boolean;
+  onChange: (from: string, to: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [selectingEnd, setSelectingEnd] = useState(false);
+  const [month, setMonth] = useState(() => {
+    const source = dateFromString(from);
+    return new Date(source.getFullYear(), source.getMonth(), 1);
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+
+  const monthLabel = new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "long",
+  }).format(month);
+  const gridStart = new Date(month.getFullYear(), month.getMonth(), 1);
+  gridStart.setDate(gridStart.getDate() - gridStart.getDay());
+  const calendarDays = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(gridStart);
+    date.setDate(gridStart.getDate() + index);
+    return date;
+  });
+
+  function applyPreset(days: number) {
+    onChange(dateOffset(-(days - 1)), dateOffset(0));
+    setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+    setSelectingEnd(false);
+    setOpen(false);
+  }
+
+  function selectDay(day: Date) {
+    const value = localDateString(day);
+    if (!selectingEnd) {
+      onChange(value, value);
+      setSelectingEnd(true);
+      return;
+    }
+    if (value < from) {
+      onChange(value, value);
+      return;
+    }
+    onChange(from, value);
+    setSelectingEnd(false);
+    setOpen(false);
+  }
+
+  return (
+    <div className="date-picker">
+      <button
+        type="button"
+        className="date-picker-trigger"
+        onClick={() => {
+          setOpen((value) => !value);
+          setSelectingEnd(false);
+        }}
+        disabled={disabled}
+        aria-expanded={open}
+      >
+        <span className="calendar-icon">□</span>
+        <span><small>评论日期范围</small><b>{from}　→　{to}</b></span>
+        <i>{open ? "⌃" : "⌄"}</i>
+      </button>
+
+      {open && (
+        <div
+          className="calendar-modal-layer"
+          onMouseDown={(event) => {
+            if (event.currentTarget === event.target) setOpen(false);
+          }}
+        >
+          <section
+            className="calendar-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="calendar-dialog-title"
+          >
+            <header className="calendar-modal-header">
+              <div>
+                <small>评论筛选</small>
+                <h2 id="calendar-dialog-title">选择评论日期范围</h2>
+                <p>快捷选择最近一段时间，或在日历中依次选择开始与结束日期。</p>
+              </div>
+              <button type="button" aria-label="关闭日期选择" onClick={() => setOpen(false)}>×</button>
+            </header>
+            <div className="calendar-presets">
+              <button type="button" onClick={() => applyPreset(7)}>最近 7 天</button>
+              <button type="button" onClick={() => applyPreset(30)}>最近 30 天</button>
+              <button type="button" onClick={() => applyPreset(90)}>最近 90 天</button>
+            </div>
+            <div className="calendar-manual">
+              <label><span>开始日期</span><input type="date" value={from} onChange={(event) => onChange(event.target.value, event.target.value > to ? event.target.value : to)} /></label>
+              <i>→</i>
+              <label><span>结束日期</span><input type="date" value={to} onChange={(event) => onChange(event.target.value < from ? event.target.value : from, event.target.value)} /></label>
+            </div>
+            <div className="calendar-header">
+              <button
+                type="button"
+                aria-label="上一个月"
+                onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+              >
+                ←
+              </button>
+              <b>{monthLabel}</b>
+              <button
+                type="button"
+                aria-label="下一个月"
+                onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+              >
+                →
+              </button>
+            </div>
+            <div className="calendar-weekdays">
+              {["日", "一", "二", "三", "四", "五", "六"].map((day) => <span key={day}>{day}</span>)}
+            </div>
+            <div className="calendar-grid">
+              {calendarDays.map((day) => {
+                const value = localDateString(day);
+                const outside = day.getMonth() !== month.getMonth();
+                const selected = value === from || value === to;
+                const inRange = value > from && value < to;
+                return (
+                  <button
+                    type="button"
+                    key={value}
+                    className={`${outside ? "outside" : ""} ${selected ? "selected" : ""} ${inRange ? "in-range" : ""}`}
+                    onClick={() => selectDay(day)}
+                    aria-label={value}
+                  >
+                    {day.getDate()}
+                  </button>
+                );
+              })}
+            </div>
+            <footer>
+              <span>{selectingEnd ? "请选择结束日期" : "选择开始日期后，再选择结束日期"}</span>
+              <button type="button" onClick={() => setOpen(false)}>完成</button>
+            </footer>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function requirementField(
+  requirement: Requirement,
+  field: "userProblem" | "analysis" | "solution",
+) {
+  return requirement[field] || requirement.description;
+}
+
+function listField(value: string[] | undefined) {
+  return Array.isArray(value) ? value : [];
+}
+
+function normalizeResult(result: RunResult): RunResult {
+  const fallbackTo = result.stats?.dateRange?.to?.slice(0, 10) || dateOffset(0);
+  const fallbackFrom =
+    result.stats?.dateRange?.from?.slice(0, 10) || dateOffset(-6);
+  return {
+    ...result,
+    source: {
+      ...result.source,
+      appName: appNameOf(result),
+      requestedReviewCount:
+        result.source.requestedReviewCount || result.stats?.total || 50,
+    },
+    scope: {
+      ...result.scope,
+      reviewLimit: result.scope.reviewLimit || result.stats?.total || 50,
+      dateRange: result.scope.dateRange || {
+        from: fallbackFrom,
+        to: fallbackTo,
+      },
+    },
+    artifacts: result.artifacts
+      ? {
+          ...result.artifacts,
+          requirements: result.artifacts.requirements.map((requirement) => ({
+            ...requirement,
+            userProblem: requirement.userProblem || requirement.description,
+            analysis: requirement.analysis || requirement.description,
+            solution: requirement.solution || requirement.description,
+            inScope: listField(requirement.inScope),
+            outOfScope: listField(requirement.outOfScope),
+          })),
+        }
+      : null,
+  };
 }
 
 function Dot({ status }: { status: string }) {
@@ -123,21 +401,12 @@ function StatusBadge({
   return <span className={`status-badge status-badge-${status}`}>{children}</span>;
 }
 
-function Empty({
-  title,
-  detail,
-}: {
-  title: string;
-  detail?: string;
-}) {
+function Empty({ title, detail }: { title: string; detail?: string }) {
   return (
     <div className="empty-state">
-      <span className="empty-icon">◇</span>
+      <span className="empty-icon">○</span>
       <h3>{title}</h3>
-      <p>
-        {detail ??
-          "该交付物尚未生成。系统不会使用占位结论冒充真实分析结果。"}
-      </p>
+      <p>{detail || "该内容尚未生成。系统不会使用占位结论替代真实分析结果。"}</p>
     </div>
   );
 }
@@ -182,13 +451,9 @@ function ReviewExplorer({
       const ratingMatches = rating === "all" || String(review.rating) === rating;
       const queryMatches =
         !normalized ||
-        [
-          review.reviewId,
-          review.author,
-          review.title,
-          review.body,
-          review.version,
-        ].some((value) => value.toLowerCase().includes(normalized));
+        [review.reviewId, review.author, review.title, review.body, review.version].some(
+          (value) => value.toLowerCase().includes(normalized),
+        );
       return ratingMatches && queryMatches;
     });
   }, [query, rating, reviews]);
@@ -233,24 +498,20 @@ function ReviewExplorer({
               <th>评分</th>
               <th>版本</th>
               <th>日期</th>
-              <th>用户原话</th>
+              <th>用户原文</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((review) => (
               <tr key={review.reviewId}>
                 <td><code>{review.reviewId.replace(/^\w+:/, "")}</code></td>
-                <td>
-                  <span className={`rating rating-${review.rating}`}>
-                    {review.rating}.0
-                  </span>
-                </td>
+                <td><span className={`rating rating-${review.rating}`}>{review.rating}.0</span></td>
                 <td><code>{review.version || "—"}</code></td>
                 <td>{review.date.slice(0, 10)}</td>
                 <td className="review-copy">
                   <strong>{review.title || "（无标题）"}</strong>
                   <p>{review.body}</p>
-                  <small>{review.author || "匿名用户"} · US</small>
+                  <small>{review.author || "匿名用户"} · {review.territory}</small>
                 </td>
               </tr>
             ))}
@@ -280,18 +541,18 @@ function EvidenceDrawer({
         className="evidence-drawer"
         role="dialog"
         aria-modal="true"
-        aria-label="来源评论证据"
+        aria-label="来源评论"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header>
           <div>
             <span className={`evidence-kind evidence-${selection.tone}`}>
-              {selection.tone === "conflict" ? "矛盾证据" : "来源证据"}
+              {selection.tone === "conflict" ? "矛盾评论" : "关联评论"}
             </span>
             <h2>{selection.title}</h2>
             <p>{selection.subtitle}</p>
           </div>
-          <button onClick={onClose} aria-label="关闭证据抽屉">×</button>
+          <button onClick={onClose} aria-label="关闭">×</button>
         </header>
         <div className="drawer-summary">
           <span><b>{selection.reviewIds.length}</b> 个引用</span>
@@ -302,9 +563,7 @@ function EvidenceDrawer({
             <article key={review.reviewId}>
               <header>
                 <code>{review.reviewId}</code>
-                <span className={`rating rating-${review.rating}`}>
-                  {review.rating}.0
-                </span>
+                <span className={`rating rating-${review.rating}`}>{review.rating}.0</span>
               </header>
               <h3>{review.title || "（无标题）"}</h3>
               <blockquote>{review.body}</blockquote>
@@ -314,12 +573,7 @@ function EvidenceDrawer({
               </footer>
             </article>
           ))}
-          {!evidence.length && (
-            <Empty
-              title="没有匹配到有效评论"
-              detail="这些引用已被验证器标记；它们不会继续支撑下游结论。"
-            />
-          )}
+          {!evidence.length && <Empty title="没有匹配到有效评论" detail="这些引用不会继续支持下游结论。" />}
         </div>
       </aside>
     </div>
@@ -331,9 +585,9 @@ function artifactCount(result: RunResult, tab: ArtifactTab): number | null {
   if (tab === "cleaned") return result.cleanedReviews.length;
   if (tab === "themes") return result.artifacts?.themes.length ?? 0;
   if (tab === "findings") return result.artifacts?.findings.length ?? 0;
-  if (tab === "roadmap" || tab === "prd")
-    return result.artifacts?.requirements.length ?? 0;
+  if (tab === "roadmap" || tab === "prd") return result.artifacts?.requirements.length ?? 0;
   if (tab === "tests") return result.artifacts?.testCases.length ?? 0;
+  if (tab === "trace") return result.artifacts?.requirements.length ?? 0;
   if (tab === "audit") return result.validation.checks.length;
   return null;
 }
@@ -350,24 +604,88 @@ function requirementTests(result: RunResult, requirement: Requirement) {
   );
 }
 
+function testTypeLabel(type: TestCase["type"]) {
+  const labels: Record<TestCase["type"], string> = {
+    positive: "正向",
+    negative: "反向",
+    boundary: "边界",
+    failure: "失败恢复",
+    accessibility: "无障碍",
+    analytics: "数据埋点",
+  };
+  return labels[type];
+}
+
 export function Workbench() {
+  const [screen, setScreen] = useState<Screen>("home");
   const [appUrl, setAppUrl] = useState(EXAMPLE_URL);
   const [goal, setGoal] = useState(EXAMPLE_GOAL);
-  const [pages, setPages] = useState(2);
+  const [reviewLimit, setReviewLimit] = useState(50);
+  const [dateFrom, setDateFrom] = useState(() => dateOffset(-6));
+  const [dateTo, setDateTo] = useState(() => dateOffset(0));
   const [imported, setImported] = useState<unknown[] | null>(null);
   const [fileName, setFileName] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
+  const [history, setHistory] = useState<RunResult[]>([]);
   const [active, setActive] = useState<ArtifactTab>("overview");
   const [running, setRunning] = useState(false);
   const [progressIndex, setProgressIndex] = useState(0);
   const [error, setError] = useState("");
   const [evidence, setEvidence] = useState<EvidenceSelection | null>(null);
+  const [appCandidates, setAppCandidates] = useState<AppSearchCandidate[]>([]);
+  const linkContext = useMemo(() => inferLinkContext(appUrl), [appUrl]);
 
   useEffect(() => {
-    if (!running) {
-      setProgressIndex(0);
-      return;
+    let stored: RunResult[] = [];
+    try {
+      stored = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || "[]");
+    } catch {
+      stored = [];
     }
+    const normalizedStored = Array.isArray(stored) ? stored.map(normalizeResult) : [];
+
+    fetch("/samples/index.json")
+      .then((response) => (response.ok ? response.json() : { samples: [] }))
+      .then((manifest: { samples?: string[] }) =>
+        Promise.all(
+          (manifest.samples ?? []).map((path) =>
+            fetch(path).then((response) => (response.ok ? response.json() : null)),
+          ),
+        ),
+      )
+      .then((samples: Array<RunResult | null>) => {
+        const normalizedSamples = samples
+          .filter((sample): sample is RunResult => Boolean(sample?.validation?.passed))
+          .map(normalizeResult);
+        setHistory(() => {
+          const migrated = normalizedStored.filter(
+            (item) =>
+              !normalizedSamples.some(
+                (sample) =>
+                  sample.source.appId &&
+                  item.source.appId === sample.source.appId &&
+                  appNameOf(item) === `App ${sample.source.appId}`,
+              ),
+          );
+          const seen = new Set<string>();
+          const next = [...normalizedSamples, ...migrated].filter((item) => {
+            if (seen.has(item.runId)) return false;
+            seen.add(item.runId);
+            return true;
+          });
+          try {
+            window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+          } catch {
+            // Keep the records in this session if browser storage is unavailable.
+          }
+          return next;
+        });
+      })
+      .catch(() => setHistory(normalizedStored));
+  }, []);
+
+  useEffect(() => {
+    if (!running) return;
     const interval = window.setInterval(
       () => setProgressIndex((value) => Math.min(value + 1, waitingStages.length - 1)),
       1700,
@@ -389,6 +707,38 @@ export function Workbench() {
       0,
     ) ?? 0;
 
+  function saveValidated(nextResult: RunResult) {
+    if (!nextResult.validation.passed || nextResult.model.status !== "completed") return;
+    setHistory((current) => {
+      const next = [
+        nextResult,
+        ...current.filter((item) => item.runId !== nextResult.runId),
+      ];
+      try {
+        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        // Keep the record in this session if browser storage is unavailable.
+      }
+      return next;
+    });
+  }
+
+  function openReport(nextResult: RunResult) {
+    setResult(normalizeResult(nextResult));
+    setActive("overview");
+    setEvidence(null);
+    setScreen("report");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function backHome() {
+    setScreen("home");
+    setResult(null);
+    setActive("overview");
+    setEvidence(null);
+    setError("");
+  }
+
   async function loadFile(file?: File) {
     if (!file) return;
     try {
@@ -397,36 +747,28 @@ export function Workbench() {
         ? JSON.parse(text)
         : parseCsv(text);
       const rows = Array.isArray(parsed) ? parsed : parsed.reviews;
-      if (!Array.isArray(rows) || !rows.length)
-        throw new Error("文件中没有评论数组。");
+      if (!Array.isArray(rows) || !rows.length) {
+        throw new Error("文件中没有评论数据。");
+      }
       setImported(rows);
-      setFileName(`${file.name} · ${rows.length} 行`);
+      setFileName(file.name);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "无法解析文件。");
     }
   }
 
-  async function loadSample() {
-    setRunning(true);
+  function updateAppUrl(value: string) {
+    setAppUrl(value);
+    setAppCandidates([]);
     setError("");
-    try {
-      const response = await fetch("/sample-analysis.json");
-      if (!response.ok) throw new Error("离线样例不可用。");
-      setResult(await response.json());
-      setActive("overview");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "无法加载样例。");
-    } finally {
-      setRunning(false);
-    }
   }
 
-  async function run() {
+  async function run(resolvedAppId?: string) {
+    setProgressIndex(0);
     setRunning(true);
-    setResult(null);
     setError("");
-    setActive("overview");
+    if (resolvedAppId) setAppCandidates([]);
     try {
       const response = await fetch("/api/analyze", {
         method: "POST",
@@ -434,13 +776,27 @@ export function Workbench() {
         body: JSON.stringify({
           appUrl,
           goal,
-          maxPages: pages,
+          reviewLimit,
+          dateFrom,
+          dateTo,
           importedReviews: imported,
+          datasetName: fileName,
+          resolvedAppId,
         }),
       });
       const payload = await response.json();
+      if (
+        response.status === 409 &&
+        payload.code === "APP_SELECTION_REQUIRED" &&
+        Array.isArray(payload.candidates)
+      ) {
+        setAppCandidates(payload.candidates);
+        return;
+      }
       if (!response.ok) throw new Error(payload.error || "运行失败。");
-      setResult(payload);
+      const nextResult = normalizeResult(payload as RunResult);
+      saveValidated(nextResult);
+      openReport(nextResult);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "运行失败。");
     } finally {
@@ -451,9 +807,7 @@ export function Workbench() {
   function download() {
     if (!result) return;
     const href = URL.createObjectURL(
-      new Blob([JSON.stringify(result, null, 2)], {
-        type: "application/json",
-      }),
+      new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }),
     );
     const anchor = document.createElement("a");
     anchor.href = href;
@@ -474,635 +828,667 @@ export function Workbench() {
   return (
     <main className="app">
       <header className="app-header">
-        <div className="brand">
+        <button className="brand brand-button" onClick={backHome} aria-label="返回首页">
           <span className="brand-mark">R</span>
           <span>
             <strong>Review Intelligence</strong>
-            <small>Evidence-to-Roadmap Platform</small>
+            <small>App Store 产品分析平台</small>
           </span>
-        </div>
+        </button>
         <div className="header-context">
-          <span className="environment"><i /> Local workspace</span>
-          <span className="storefront">US STOREFRONT</span>
+          {screen === "home" && (
+            <button className="header-button" onClick={() => setScreen("history")}>
+              已验证样例 <b>{history.length}</b>
+            </button>
+          )}
+          {screen === "history" && (
+            <button className="header-button" onClick={backHome}>返回首页</button>
+          )}
+          {screen === "report" && (
+            <>
+              <button className="header-button" onClick={() => setScreen("history")}>已验证样例</button>
+              <button className="header-button header-button-primary" onClick={backHome}>新建分析</button>
+            </>
+          )}
+          <span className="storefront">
+            {screen === "report" && result
+              ? `${result.source.storefront.toUpperCase()} STOREFRONT`
+              : screen === "home"
+                ? imported
+                  ? "IMPORTED DATA"
+                  : linkContext.storefront
+                    ? `${linkContext.storefront.toUpperCase()} STOREFRONT`
+                    : "AUTO DETECT"
+                : "US / CN"}
+          </span>
           <span className="avatar">BA</span>
         </div>
       </header>
 
-      <div className="app-body">
-        <aside className="command-sidebar">
-          <div className="sidebar-heading">
-            <span>分析任务</span>
-            <StatusBadge status={running ? "warning" : "completed"}>
-              {running ? "执行中" : "就绪"}
-            </StatusBadge>
+      {screen === "home" && (
+        <section className="home-page">
+          <div className="home-heading">
+            <span className="overline">NEW ANALYSIS</span>
+            <h1>新建 App Store 评论分析</h1>
+            <p>输入 App Store 应用详情或搜索链接，系统会自动识别美国区或中国区；也可以导入评论数据。</p>
           </div>
 
-          <section className="form-section">
-            <div className="form-section-title">
-              <span>01</span>
-              <div><b>数据源</b><small>链接或导入文件</small></div>
-            </div>
-            <label className="field">
-              <span>美国 App Store 链接</span>
-              <input
-                type="url"
-                value={appUrl}
-                onChange={(event) => setAppUrl(event.target.value)}
-                disabled={Boolean(imported)}
-              />
-            </label>
-            <label className="upload-field">
-              <input
-                type="file"
-                accept=".json,.csv"
-                onChange={(event) => loadFile(event.target.files?.[0])}
-              />
-              <span>⇧</span>
-              <b>{fileName || "导入 JSON / CSV"}</b>
-              <small>支持未见过的兼容数据集</small>
-            </label>
-            {imported && (
-              <button
-                className="text-button"
-                onClick={() => {
-                  setImported(null);
-                  setFileName("");
-                }}
-              >
-                移除导入文件
-              </button>
-            )}
-          </section>
-
-          <section className="form-section">
-            <div className="form-section-title">
-              <span>02</span>
-              <div><b>分析约束</b><small>决定模型探索边界</small></div>
-            </div>
-            <label className="field">
-              <span>目标与限制</span>
-              <textarea
-                rows={6}
-                value={goal}
-                onChange={(event) => setGoal(event.target.value)}
-              />
-              <small>{goal.length} 字符 · 会随评论一起进入语义分析</small>
-            </label>
-            <label className="field">
-              <span className="range-label">
-                收集页数 <b>{pages}</b>
-              </span>
-              <input
-                type="range"
-                min="1"
-                max="10"
-                value={pages}
-                onChange={(event) => setPages(Number(event.target.value))}
-                disabled={Boolean(imported)}
-              />
-              <small>每页约 50 条，最高 10 页</small>
-            </label>
-          </section>
-
-          <div className="sidebar-actions">
-            <button className="primary-action" onClick={run} disabled={running}>
-              <span>{running ? "分析运行中…" : "开始证据分析"}</span>
-              <b>{running ? "···" : "→"}</b>
-            </button>
-            <button className="secondary-action" onClick={loadSample} disabled={running}>
-              查看已验证样例
-            </button>
-            <p>密钥仅从服务器环境读取，不进入浏览器、导出文件或仓库。</p>
-          </div>
-        </aside>
-
-        <section className="work-area">
-          <header className="work-header">
-            <div>
-              <span className="overline">APP STORE / PRODUCT INTELLIGENCE</span>
-              <h1>证据驱动的产品决策中心</h1>
-              <p>
-                让每个主题、发现、需求和测试都能回到真实用户评论，并显式暴露冲突、不确定性与数据边界。
-              </p>
-            </div>
-            {result && (
-              <div className="work-actions">
-                <button onClick={download}>导出运行 JSON</button>
-                <StatusBadge status={result.validation.passed ? "completed" : "warning"}>
-                  {result.validation.passed ? "追溯通过" : "需要审阅"}
-                </StatusBadge>
+          <section className="analysis-form-card">
+            <div className="source-choice">
+              <div>
+                <span className="form-step">01</span>
+                <h2>选择评论数据</h2>
+                <p>商店区域由链接中的 /us/ 或 /cn/ 自动识别；搜索链接会先让你确认具体应用。</p>
               </div>
+              <div className="source-fields">
+                <label className="field">
+                  <span>App Store 链接</span>
+                  <input
+                    type="url"
+                    value={appUrl}
+                    onChange={(event) => updateAppUrl(event.target.value)}
+                    disabled={Boolean(imported) || running}
+                    placeholder="应用详情链接或 App Store 搜索结果链接"
+                  />
+                  {!imported && linkContext.storefront && (
+                    <small className="link-detection">
+                      <b>{storefrontLabel(linkContext.storefront)}</b>
+                      <span>·</span>
+                      <span>{linkContext.kind === "detail" ? "应用详情链接" : linkContext.kind === "search" ? "搜索结果链接" : "链接格式待确认"}</span>
+                      <span>· 已自动识别</span>
+                    </small>
+                  )}
+                </label>
+                <div className="choice-divider"><span>或</span></div>
+                <label className="upload-field upload-field-wide">
+                  <input
+                    type="file"
+                    accept=".json,.csv"
+                    onChange={(event) => loadFile(event.target.files?.[0])}
+                    disabled={running}
+                  />
+                  <span>↑</span>
+                  <b>{fileName || "上传 JSON / CSV 评论数据"}</b>
+                  <small>{imported ? `已读取 ${imported.length} 条记录` : "支持未见过的兼容数据集"}</small>
+                </label>
+                {imported && (
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      setImported(null);
+                      setFileName("");
+                    }}
+                    disabled={running}
+                  >
+                    移除导入文件，改用 App Store 链接
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {appCandidates.length > 0 && (
+              <section className="app-candidate-panel" aria-live="polite">
+                <header>
+                  <div>
+                    <span className="form-step">应用确认</span>
+                    <h2>搜索链接匹配到多个应用</h2>
+                    <p>请选择你真正想分析的应用。平台不会根据搜索词擅自决定。</p>
+                  </div>
+                  <button type="button" onClick={() => setAppCandidates([])} aria-label="关闭应用选择">×</button>
+                </header>
+                <div className="app-candidate-grid">
+                  {appCandidates.map((candidate) => (
+                    <button
+                      type="button"
+                      key={candidate.appId}
+                      onClick={() => run(candidate.appId)}
+                      disabled={running}
+                    >
+                      <span className="candidate-mark">{candidate.appName.slice(0, 1).toUpperCase()}</span>
+                      <span>
+                        <b>{candidate.appName}</b>
+                        <small>{candidate.sellerName || candidate.bundleId}</small>
+                        <em>{candidate.primaryGenreName || "App Store 应用"} · ID {candidate.appId}</em>
+                      </span>
+                      <i>选择 →</i>
+                    </button>
+                  ))}
+                </div>
+              </section>
             )}
+
+            <div className="constraint-section">
+              <div>
+                <span className="form-step">02</span>
+                <h2>填写分析约束</h2>
+                <p>描述关注目标、指定版本、评分范围或不希望纳入的内容。</p>
+              </div>
+              <div className="constraint-fields">
+                <label className="field">
+                  <span>目标与限制</span>
+                  <textarea
+                    rows={6}
+                    value={goal}
+                    onChange={(event) => setGoal(event.target.value)}
+                    disabled={running}
+                  />
+                  <small>{goal.length} 个字符 · 会作为本次模型分析指令传入</small>
+                </label>
+                <div className="scope-controls">
+                  <section className="review-count-control">
+                    <div>
+                      <span>评论数量上限</span>
+                      <small>系统会继续分页，直到满足数量、超出日期范围或达到 500 条上限。</small>
+                    </div>
+                    <div className="number-stepper">
+                      <button
+                        type="button"
+                        aria-label="减少 50 条"
+                        onClick={() => setReviewLimit((value) => value - 50)}
+                        disabled={running || reviewLimit <= 50}
+                      >
+                        −
+                      </button>
+                      <label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="500"
+                          value={reviewLimit}
+                          onChange={(event) =>
+                            setReviewLimit(
+                              Math.min(
+                                500,
+                                Math.max(1, Math.floor(Number(event.target.value) || 1)),
+                              ),
+                            )
+                          }
+                          disabled={running}
+                          aria-label="评论数量上限"
+                        />
+                        <span>条</span>
+                      </label>
+                      <button
+                        type="button"
+                        aria-label="增加 50 条"
+                        onClick={() => setReviewLimit((value) => Math.min(500, value + 50))}
+                        disabled={running || reviewLimit >= 500}
+                      >
+                        ＋
+                      </button>
+                    </div>
+                  </section>
+
+                  <DateRangePicker
+                    from={dateFrom}
+                    to={dateTo}
+                    disabled={running}
+                    onChange={(from, to) => {
+                      setDateFrom(from);
+                      setDateTo(to);
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {running && (
+              <section className="live-run home-live-run">
+                <header>
+                  <div><span className="pulse" /><b>分析正在进行</b></div>
+                  <small>请保持当前页面打开</small>
+                </header>
+                <div className="live-stage-grid">
+                  {waitingStages.map(([label, detail], index) => (
+                    <article
+                      key={label}
+                      className={
+                        index < progressIndex ? "done" : index === progressIndex ? "active" : ""
+                      }
+                    >
+                      <span>{index < progressIndex ? "✓" : String(index + 1)}</span>
+                      <div><b>{label}</b><small>{detail}</small></div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {error && (
+              <section className="error-banner" role="alert">
+                <span>!</span>
+                <div><b>本次分析未完成</b><p>{error}</p><small>请检查输入或模型配置后重试。</small></div>
+              </section>
+            )}
+
+            <div className="form-submit-row">
+              <button className="primary-action start-button" onClick={() => run()} disabled={running}>
+                <span>{running ? "分析运行中…" : "开始分析"}</span>
+                <b>→</b>
+              </button>
+            </div>
+          </section>
+        </section>
+      )}
+
+      {screen === "history" && (
+        <section className="history-page">
+          <header className="page-title-row">
+            <div>
+              <span className="overline">VALIDATED EXAMPLES</span>
+              <h1>已验证样例</h1>
+              <p>仅记录模型分析完成且关联校验通过的运行。点击任意记录可查看完整报告。</p>
+            </div>
+            <button className="primary-action compact-action" onClick={backHome}>新建分析 <b>＋</b></button>
           </header>
 
-          {running && (
-            <section className="live-run">
-              <header>
-                <div>
-                  <span className="pulse" />
-                  <b>正在执行真实分析管线</b>
-                </div>
-                <small>最终状态以后端运行日志为准</small>
-              </header>
-              <div className="live-stage-grid">
-                {waitingStages.map(([label, detail], index) => (
-                  <article
-                    key={label}
-                    className={
-                      index < progressIndex
-                        ? "done"
-                        : index === progressIndex
-                          ? "active"
-                          : ""
-                    }
-                  >
-                    <span>{index < progressIndex ? "✓" : String(index + 1)}</span>
-                    <div><b>{label}</b><small>{detail}</small></div>
-                  </article>
-                ))}
-              </div>
-            </section>
+          {history.length ? (
+            <div className="history-grid">
+              {history.map((item) => (
+                <button
+                  className="history-card"
+                  key={item.runId}
+                  onClick={() => openReport(item)}
+                >
+                  <header>
+                    <span className="history-source">
+                      {item.source.kind === "import"
+                        ? `导入数据 · ${item.source.storefront.toUpperCase()}`
+                        : `APP STORE · ${item.source.storefront.toUpperCase()}`}
+                    </span>
+                    <StatusBadge status="completed">已验证</StatusBadge>
+                  </header>
+                  <h2>{appNameOf(item)}</h2>
+                  <div className="history-metrics">
+                    <span><b>{item.stats.total}</b><small>有效评论</small></span>
+                    <span><b>{item.artifacts?.findings.length ?? 0}</b><small>问题发现</small></span>
+                    <span><b>{item.artifacts?.requirements.length ?? 0}</b><small>产品需求</small></span>
+                    <span><b>{item.artifacts?.testCases.length ?? 0}</b><small>测试用例</small></span>
+                  </div>
+                  <div className="history-goal">
+                    <span>目标与限制</span>
+                    <p>{item.scope.goal}</p>
+                  </div>
+                  <div className="history-scope">
+                    <span>最多 {item.scope.reviewLimit} 条</span>
+                    <span>{item.scope.dateRange.from} → {item.scope.dateRange.to}</span>
+                  </div>
+                  <footer>
+                    <span>{formatDate(item.source.collectedAt)}</span>
+                    <strong>查看完整报告 →</strong>
+                  </footer>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Empty title="暂无已验证样例" detail="完成一次模型分析并通过关联校验后，记录会自动保存在这里。" />
           )}
+        </section>
+      )}
 
-          {error && (
-            <section className="error-banner" role="alert">
-              <span>!</span>
-              <div>
-                <b>运行已停止</b>
-                <p>{error}</p>
-                <small>部分数据不会被伪装成完整结论。</small>
-              </div>
-            </section>
-          )}
+      {screen === "report" && result && (
+        <section className="report-page">
+          <header className="report-header">
+            <div>
+              <button className="back-button" onClick={backHome}>← 返回首页</button>
+              <span className="overline">ANALYSIS REPORT</span>
+              <h1>{appNameOf(result)}</h1>
+              <p>{result.scope.goal}</p>
+            </div>
+            <div className="report-actions">
+              <StatusBadge status={result.validation.passed ? "completed" : "warning"}>
+                {result.validation.passed ? "已验证" : "需要复核"}
+              </StatusBadge>
+              <button className="outline-button" onClick={download}>导出 JSON</button>
+              <button className="primary-action compact-action" onClick={backHome}>新建分析 <b>＋</b></button>
+            </div>
+          </header>
 
-          {!running && !result && !error && (
-            <section className="onboarding">
-              <div className="onboarding-copy">
-                <span className="onboarding-kicker">可复现 · 可审计 · 可追溯</span>
-                <h2>从评论数据到产品计划，<br />不是一条“黑盒摘要”。</h2>
-                <p>
-                  输入任意有效美国区 App Store 链接或导入兼容数据集。系统会区分确定性事实与模型推断，并记录每一步验证和修订。
-                </p>
-                <button onClick={loadSample}>打开真实运行样例 →</button>
-              </div>
-              <div className="onboarding-flow">
-                {[
-                  ["01", "真实评论", "保留来源与原文"],
-                  ["02", "动态主题", "无预设问题分类"],
-                  ["03", "证据发现", "支持 / 冲突 / 不确定性"],
-                  ["04", "版本与 PRD", "需求链接到发现"],
-                  ["05", "测试与审计", "验证完整追溯链"],
-                ].map(([number, title, detail]) => (
-                  <article key={number}>
-                    <span>{number}</span>
-                    <div><b>{title}</b><small>{detail}</small></div>
-                    <i>→</i>
-                  </article>
-                ))}
-              </div>
-            </section>
-          )}
+          <section className="run-meta">
+            <div><span>运行编号</span><code>{result.runId}</code></div>
+            <div><span>分析数量</span><b>{result.stats.total} / {result.scope.reviewLimit} 条</b></div>
+            <div>
+              <span>数据来源</span>
+              <b>
+                {result.source.kind === "import"
+                  ? `导入文件 · ${storefrontLabel(result.source.storefront)}`
+                  : `Apple RSS · ${storefrontLabel(result.source.storefront)}`}
+              </b>
+            </div>
+            <div>
+              <span>评论日期</span>
+              <b>{result.scope.dateRange.from} → {result.scope.dateRange.to}</b>
+            </div>
+            <div><span>完成时间</span><b>{formatDate(result.source.collectedAt)}</b></div>
+          </section>
 
-          {result && (
-            <>
-              <section className="run-meta">
-                <div>
-                  <span>RUN ID</span>
-                  <code>{result.runId}</code>
+          <section className="pipeline-log">
+            {result.stages.map((stage, index) => (
+              <article key={stage.id}>
+                <div className="stage-index">{String(index + 1).padStart(2, "0")}</div>
+                <div className="stage-line"><Dot status={stage.status} /></div>
+                <div><b>{stage.label}</b><p>{stage.detail}</p></div>
+              </article>
+            ))}
+          </section>
+
+          <section className="artifact-workbench">
+            <nav className="artifact-navigation" aria-label="报告目录">
+              {artifactGroups.map((group) => (
+                <div key={group.label}>
+                  <span>{group.label}</span>
+                  {group.items.map((item) => {
+                    const count = artifactCount(result, item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        className={active === item.id ? "active" : ""}
+                        onClick={() => setActive(item.id)}
+                      >
+                        <i>{item.icon}</i><b>{item.label}</b>
+                        {count !== null && <em>{count}</em>}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div>
-                  <span>数据源</span>
-                  <b>{result.source.kind === "import" ? "导入文件" : "Apple RSS · US"}</b>
-                </div>
-                <div>
-                  <span>语义模型</span>
-                  <b>{result.model.provider} · {result.model.model}</b>
-                </div>
-                <div>
-                  <span>输出约束</span>
-                  <b>{result.model.structuredOutput}</b>
-                </div>
-              </section>
+              ))}
+            </nav>
 
-              <section className="pipeline-log">
-                {result.stages.map((stage, index) => (
-                  <article key={stage.id}>
-                    <div className="stage-index">{String(index + 1).padStart(2, "0")}</div>
-                    <div className="stage-line"><Dot status={stage.status} /></div>
-                    <div><b>{stage.label}</b><p>{stage.detail}</p></div>
-                  </article>
-                ))}
-              </section>
+            <div className="artifact-panel">
+              {active === "overview" && (
+                <section>
+                  <PanelHeader
+                    eyebrow="RUN OVERVIEW"
+                    title="分析概览"
+                    description="展示本次数据范围、确定性统计、模型运行状态与关键限制。"
+                  />
+                  <div className="metric-grid">
+                    <article className="metric-card metric-primary">
+                      <span>有效评论</span><b>{result.stats.total}</b>
+                      <small>原始 {result.rawReviews.length} · 去重 {result.duplicateReviewIds.length}</small>
+                    </article>
+                    <article className="metric-card">
+                      <span>平均评分</span><b>{result.stats.averageRating.toFixed(2)}</b><small>确定性统计</small>
+                    </article>
+                    <article className="metric-card">
+                      <span>1–2 星占比</span><b>{lowShare}%</b><small>低评分信号</small>
+                    </article>
+                    <article className="metric-card">
+                      <span>矛盾评论</span><b>{contradictionCount}</b><small>模型识别，建议复核</small>
+                    </article>
+                    <article className={`metric-card ${result.validation.passed ? "metric-success" : "metric-warning"}`}>
+                      <span>验证状态</span><b>{result.validation.passed ? "通过" : "复核"}</b>
+                      <small>{result.validation.checks.length} 项校验</small>
+                    </article>
+                  </div>
 
-              <section className="artifact-workbench">
-                <nav className="artifact-navigation" aria-label="分析交付物">
-                  {artifactGroups.map((group) => (
-                    <div key={group.label}>
-                      <span>{group.label}</span>
-                      {group.items.map((item) => {
-                        const count = artifactCount(result, item.id);
+                  <div className="overview-grid">
+                    <article className="overview-card">
+                      <header><div><span className="overline">RATING</span><h3>评分分布</h3></div><em>规则统计</em></header>
+                      {[5, 4, 3, 2, 1].map((rating) => {
+                        const count = result.stats.ratingDistribution[String(rating)] ?? 0;
+                        const width = result.stats.total ? (count / result.stats.total) * 100 : 0;
                         return (
-                          <button
-                            key={item.id}
-                            className={active === item.id ? "active" : ""}
-                            onClick={() => setActive(item.id)}
-                          >
-                            <i>{item.icon}</i>
-                            <b>{item.label}</b>
-                            {count !== null && <em>{count}</em>}
-                          </button>
+                          <div className="rating-bar" key={rating}>
+                            <span>{rating} 星</span><i><b style={{ width: `${width}%` }} /></i><strong>{count}</strong>
+                          </div>
+                        );
+                      })}
+                    </article>
+                    <article className="overview-card">
+                      <header><div><span className="overline">MODEL</span><h3>模型运行</h3></div><em>语义分析</em></header>
+                      <div className="health-list">
+                        <div><Dot status={result.model.status === "completed" ? "completed" : "warning"} /><span><b>{result.model.provider} · {result.model.model}</b><small>{result.model.message}</small></span></div>
+                        <div><Dot status={result.artifacts ? "completed" : "warning"} /><span><b>{result.model.structuredOutput}</b><small>结构化输出模式</small></span></div>
+                      </div>
+                    </article>
+                    <article className="overview-card limitations-card">
+                      <header><div><span className="overline">LIMITATIONS</span><h3>数据限制</h3></div></header>
+                      {result.scope.warnings.length ? (
+                        <ul>{result.scope.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+                      ) : <p className="muted-copy">本次收集过程未记录额外限制。</p>}
+                    </article>
+                    <article className="overview-card method-card">
+                      <header><div><span className="overline">METHOD</span><h3>方法分工</h3></div></header>
+                      <div>
+                        <span><b>规则与统计</b><p>收集、规范化、去重、计数与关联验证。</p></span>
+                        <span><b>语言模型</b><p>动态主题、问题归纳、需求方案与测试设计。</p></span>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+              )}
+
+              {active === "raw" && (
+                <ReviewExplorer reviews={result.rawReviews} title="原始评论" description="保留采集或导入时的用户原文和来源字段。" />
+              )}
+
+              {active === "cleaned" && (
+                <ReviewExplorer
+                  reviews={result.cleanedReviews}
+                  title="进入分析的评论"
+                  description={`已按 ${result.scope.dateRange.from} 至 ${result.scope.dateRange.to} 筛选，最多保留 ${result.scope.reviewLimit} 条，并删除 ${result.duplicateReviewIds.length} 条重复记录。`}
+                />
+              )}
+
+              {active === "themes" && (
+                <section>
+                  <PanelHeader eyebrow="DYNAMIC THEMES" title="动态分类" description="主题由模型根据本次评论和分析目标动态发现，不依赖固定关键词或预设问题分类。" />
+                  {result.artifacts?.themes.length ? (
+                    <div className="theme-grid">
+                      {result.artifacts.themes.map((theme, index) => (
+                        <article className="theme-card" key={theme.id}>
+                          <header><span className="theme-number">{String(index + 1).padStart(2, "0")}</span><code>{theme.id}</code></header>
+                          <h3>{theme.label}</h3><p>{theme.summary}</p>
+                          <footer>
+                            <span><b>{theme.reviewIds.length}</b> 条关联评论</span>
+                            <button onClick={() => openEvidence(theme.label, "该主题引用的用户原文", theme.reviewIds)}>查看评论 →</button>
+                          </footer>
+                        </article>
+                      ))}
+                    </div>
+                  ) : <Empty title="暂无动态分类" />}
+                </section>
+              )}
+
+              {active === "findings" && (
+                <section>
+                  <PanelHeader eyebrow="EVIDENCE FINDINGS" title="问题发现" description="每项发现分别呈现支持样本、相反反馈、置信度与不确定性。" />
+                  {result.artifacts?.findings.length ? (
+                    <div className="finding-list">
+                      {result.artifacts.findings.map((finding) => (
+                        <article className="finding-card" key={finding.id}>
+                          <header>
+                            <div><code>{finding.id}</code><StatusBadge status={finding.confidence}>{confidenceLabel(finding.confidence)}</StatusBadge></div>
+                            <span>支持样本 {finding.supportCount}</span>
+                          </header>
+                          <h3>{finding.title}</h3><p className="finding-statement">{finding.statement}</p>
+                          <div className="evidence-summary">
+                            <div><span>支持证据</span><b>{finding.evidenceReviewIds.length} 条评论</b><small>确定性复算支持数量</small></div>
+                            <div><span>不确定性</span><p>{finding.uncertainty}</p></div>
+                          </div>
+                          <footer>
+                            <button onClick={() => openEvidence(finding.title, finding.statement, finding.evidenceReviewIds)}>查看支持评论</button>
+                            <button
+                              className="conflict-button"
+                              disabled={!finding.contradictoryReviewIds.length}
+                              onClick={() => openEvidence(finding.title, "与该发现方向相反的评论", finding.contradictoryReviewIds, "conflict")}
+                            >
+                              相反反馈 {finding.contradictoryReviewIds.length}
+                            </button>
+                          </footer>
+                        </article>
+                      ))}
+                    </div>
+                  ) : <Empty title="暂无问题发现" />}
+                </section>
+              )}
+
+              {active === "roadmap" && (
+                <section>
+                  <PanelHeader eyebrow="RELEASE PLAN" title="版本规划" description="按优先级和交付版本拆分需求，避免一次版本承载过大的范围。" />
+                  {result.artifacts?.requirements.length ? (
+                    <div className="release-board">
+                      {[...new Set(result.artifacts.requirements.map((item) => item.release))].map((release) => {
+                        const requirements = result.artifacts!.requirements.filter((item) => item.release === release);
+                        return (
+                          <section className="release-column" key={release}>
+                            <header><span>RELEASE</span><h3>{release}</h3><small>{requirements.length} 项需求</small></header>
+                            <div>{requirements.map((requirement) => (
+                              <article key={requirement.id}>
+                                <div><code>{requirement.id}</code><span className={`priority priority-${requirement.priority}`}>{requirement.priority}</span></div>
+                                <h4>{requirement.title}</h4>
+                                <p><b>用户问题：</b>{requirementField(requirement, "userProblem")}</p>
+                                <p><b>方案：</b>{requirementField(requirement, "solution")}</p>
+                                <footer><span>{requirement.reviewIds.length} 条评论</span><span>{requirementTests(result, requirement).length} 个测试</span></footer>
+                              </article>
+                            ))}</div>
+                          </section>
                         );
                       })}
                     </div>
-                  ))}
-                </nav>
+                  ) : <Empty title="暂无版本规划" />}
+                </section>
+              )}
 
-                <div className="artifact-panel">
-                  {active === "overview" && (
-                    <section>
-                      <PanelHeader
-                        eyebrow="RUN OVERVIEW"
-                        title="运行概览"
-                        description="确定性统计、模型解释与证据质量分层展示。"
-                      />
-                      <div className="metric-grid">
-                        <article className="metric-card metric-primary">
-                          <span>有效评论</span>
-                          <b>{result.stats.total}</b>
-                          <small>原始 {result.rawReviews.length} · 去重 {result.duplicateReviewIds.length}</small>
-                        </article>
-                        <article className="metric-card">
-                          <span>平均评分</span>
-                          <b>{result.stats.averageRating.toFixed(2)}</b>
-                          <small>确定性统计</small>
-                        </article>
-                        <article className="metric-card">
-                          <span>1–2 星占比</span>
-                          <b>{lowShare}%</b>
-                          <small>低评分信号</small>
-                        </article>
-                        <article className="metric-card">
-                          <span>矛盾证据</span>
-                          <b>{contradictionCount}</b>
-                          <small>由模型识别，待人工复核</small>
-                        </article>
-                        <article className={`metric-card ${result.validation.passed ? "metric-success" : "metric-warning"}`}>
-                          <span>追溯状态</span>
-                          <b>{result.validation.passed ? "PASS" : "REVIEW"}</b>
-                          <small>{result.validation.checks.length} 项验证</small>
-                        </article>
-                      </div>
-
-                      <div className="overview-grid">
-                        <article className="overview-card">
-                          <header><div><span className="overline">DETERMINISTIC</span><h3>评分结构</h3></div><em>规则计算</em></header>
-                          {[5, 4, 3, 2, 1].map((rating) => {
-                            const count =
-                              result.stats.ratingDistribution[String(rating)] ?? 0;
-                            return (
-                              <div className="rating-bar" key={rating}>
-                                <span>{rating} 星</span>
-                                <i><b style={{ width: `${result.stats.total ? (count / result.stats.total) * 100 : 0}%` }} /></i>
-                                <strong>{count}</strong>
-                              </div>
-                            );
-                          })}
-                        </article>
-                        <article className="overview-card">
-                          <header><div><span className="overline">EVIDENCE HEALTH</span><h3>证据健康度</h3></div><em>验证器</em></header>
-                          <div className="health-list">
-                            {result.validation.checks.slice(0, 5).map((check) => (
-                              <div key={check.name}>
-                                <Dot status={check.status} />
-                                <span><b>{check.name}</b><small>{check.detail}</small></span>
-                              </div>
-                            ))}
-                          </div>
-                        </article>
-                        <article className="overview-card limitations-card">
-                          <header><div><span className="overline">BOUNDARIES</span><h3>数据限制与解释边界</h3></div><em>必须披露</em></header>
-                          <ul>
-                            <li>公开 RSS 仅代表可取得的最近评论，不等同于全量用户总体。</li>
-                            <li>用户描述是问题信号，不等同于已经复现的产品事实。</li>
-                            {result.scope.warnings.map((warning) => <li key={warning}>{warning}</li>)}
-                            <li>{result.model.message}</li>
-                          </ul>
-                        </article>
-                        <article className="overview-card method-card">
-                          <header><div><span className="overline">METHOD</span><h3>规则与模型的职责边界</h3></div></header>
-                          <div>
-                            <span><b>确定性规则</b><p>收集、字段规范化、去重、统计、引用过滤、支持数复算与链路校验。</p></span>
-                            <span><b>语言模型</b><p>动态主题发现、问题整合、不确定性表达、需求、PRD 与测试草拟。</p></span>
-                          </div>
-                        </article>
-                      </div>
-                    </section>
-                  )}
-
-                  {active === "raw" && (
-                    <ReviewExplorer
-                      reviews={result.rawReviews}
-                      title="原始评论"
-                      description="保持采集时的来源字段与用户原话，作为不可变证据入口。"
-                    />
-                  )}
-
-                  {active === "cleaned" && (
-                    <ReviewExplorer
-                      reviews={result.cleanedReviews}
-                      title="清洗后的结构化数据"
-                      description={`规范化后保留 ${result.cleanedReviews.length} 条，移除 ${result.duplicateReviewIds.length} 条重复记录。`}
-                    />
-                  )}
-
-                  {active === "themes" && (
-                    <section>
-                      <PanelHeader
-                        eyebrow="MODEL-DRIVEN DISCOVERY"
-                        title="动态主题分类"
-                        description="主题由本次评论和分析目标动态产生；代码中没有应用专属问题词典。"
-                        action={<StatusBadge status="completed">模型生成</StatusBadge>}
-                      />
-                      {result.artifacts ? (
-                        <div className="theme-grid">
-                          {result.artifacts.themes.map((theme, index) => (
-                            <article className="theme-card" key={theme.id}>
-                              <header>
-                                <span className="theme-number">{String(index + 1).padStart(2, "0")}</span>
-                                <code>{theme.id}</code>
-                              </header>
-                              <h3>{theme.label}</h3>
-                              <p>{theme.summary}</p>
-                              <footer>
-                                <span><b>{theme.reviewIds.length}</b> 条关联评论</span>
-                                <button onClick={() => openEvidence(theme.label, theme.summary, theme.reviewIds, "neutral")}>
-                                  查看来源 →
-                                </button>
-                              </footer>
-                            </article>
-                          ))}
-                        </div>
-                      ) : <Empty title="动态主题尚未生成" />}
-                    </section>
-                  )}
-
-                  {active === "findings" && (
-                    <section>
-                      <PanelHeader
-                        eyebrow="EVIDENCE SYNTHESIS"
-                        title="问题发现"
-                        description="每项发现同时展示支持样本、反例、置信度和不确定性。"
-                      />
-                      {result.artifacts ? (
-                        <div className="finding-list">
-                          {result.artifacts.findings.map((finding) => (
-                            <article className="finding-card" key={finding.id}>
-                              <header>
-                                <div><code>{finding.id}</code><StatusBadge status={finding.confidence}>{confidenceLabel(finding.confidence)}</StatusBadge></div>
-                                <span>{finding.supportCount} SUPPORT / {finding.contradictoryReviewIds.length} CONFLICT</span>
-                              </header>
-                              <h3>{finding.title}</h3>
-                              <p className="finding-statement">{finding.statement}</p>
-                              <div className="evidence-summary">
-                                <div>
-                                  <span>证据充分性</span>
-                                  <b>{finding.supportCount >= 5 ? "较充分" : finding.supportCount >= 3 ? "有限" : "不足"}</b>
-                                  <small>基于本次有效引用数量的界面提示</small>
-                                </div>
-                                <div>
-                                  <span>关键不确定性</span>
-                                  <p>{finding.uncertainty}</p>
-                                </div>
-                              </div>
-                              <footer>
-                                <button onClick={() => openEvidence(finding.title, finding.statement, finding.evidenceReviewIds)}>
-                                  查看 {finding.evidenceReviewIds.length} 条支持证据
-                                </button>
-                                <button
-                                  className={finding.contradictoryReviewIds.length ? "conflict-button" : ""}
-                                  disabled={!finding.contradictoryReviewIds.length}
-                                  onClick={() => openEvidence(finding.title, "与该发现方向相反或不一致的评论。", finding.contradictoryReviewIds, "conflict")}
-                                >
-                                  {finding.contradictoryReviewIds.length
-                                    ? `查看 ${finding.contradictoryReviewIds.length} 条矛盾证据`
-                                    : "未发现矛盾证据"}
-                                </button>
-                              </footer>
-                            </article>
-                          ))}
-                        </div>
-                      ) : <Empty title="问题发现尚未生成" />}
-                    </section>
-                  )}
-
-                  {active === "roadmap" && (
-                    <section>
-                      <PanelHeader
-                        eyebrow="RELEASE PLANNING"
-                        title="版本路线图"
-                        description="按模型建议的发布范围拆分需求；每个需求必须先链接到有效发现。"
-                      />
-                      {result.artifacts ? (
-                        <div className="release-board">
-                          {[...new Set(result.artifacts.requirements.map((item) => item.release))].map((release, releaseIndex) => (
-                            <section className="release-column" key={release}>
-                              <header>
-                                <span>RELEASE {String(releaseIndex + 1).padStart(2, "0")}</span>
-                                <h3>{release}</h3>
-                                <small>{result.artifacts?.requirements.filter((item) => item.release === release).length} 项需求</small>
-                              </header>
-                              <div>
-                                {result.artifacts?.requirements
-                                  .filter((item) => item.release === release)
-                                  .map((requirement) => (
-                                    <article key={requirement.id}>
-                                      <div><code>{requirement.id}</code><b className={`priority priority-${requirement.priority}`}>{requirement.priority}</b></div>
-                                      <h4>{requirement.title}</h4>
-                                      <p>{requirement.description}</p>
-                                      <footer>
-                                        <span>{requirement.findingIds.length} 发现</span>
-                                        <span>{requirement.reviewIds.length} 评论</span>
-                                        <span>{requirementTests(result, requirement).length} 测试</span>
-                                      </footer>
-                                    </article>
-                                  ))}
-                              </div>
-                            </section>
-                          ))}
-                        </div>
-                      ) : <Empty title="版本路线图尚未生成" />}
-                    </section>
-                  )}
-
-                  {active === "prd" && (
-                    <section>
-                      <PanelHeader
-                        eyebrow="PRODUCT REQUIREMENTS DOCUMENT"
-                        title="PRD 草案"
-                        description="问题定义、目标、非目标、风险与开放问题均来自本次证据分析。"
-                        action={<button className="outline-button" onClick={download}>导出 JSON</button>}
-                      />
-                      {result.artifacts ? (
-                        <div className="prd-layout">
-                          <article className="prd-document">
-                            <div className="document-cover">
-                              <span>DRAFT / {result.runId}</span>
-                              <h2>{result.artifacts.prd.title}</h2>
-                              <p>{result.artifacts.prd.problem}</p>
+              {active === "prd" && (
+                <section>
+                  <PanelHeader eyebrow="PRODUCT REQUIREMENTS" title="PRD" description="从用户问题出发，完整呈现需求分析、解决方案、范围边界、优先级、版本和验收标准。" />
+                  {result.artifacts ? (
+                    <div className="prd-layout">
+                      <article className="prd-document">
+                        <header className="document-cover">
+                          <span>PRODUCT REQUIREMENTS DOCUMENT</span>
+                          <h2>{result.artifacts.prd.title}</h2>
+                          <p>{result.artifacts.prd.problem}</p>
+                        </header>
+                        <section><h3>产品目标</h3><ul>{result.artifacts.prd.goals.map((item) => <li key={item}>{item}</li>)}</ul></section>
+                        <section><h3>本次不做</h3><ul>{result.artifacts.prd.nonGoals.map((item) => <li key={item}>{item}</li>)}</ul></section>
+                        <section><h3>风险</h3><ul>{result.artifacts.prd.risks.map((item) => <li key={item}>{item}</li>)}</ul></section>
+                        <section><h3>待确认问题</h3><ul>{result.artifacts.prd.openQuestions.map((item) => <li key={item}>{item}</li>)}</ul></section>
+                      </article>
+                      <div className="requirement-index">
+                        <header><b>需求明细</b><span>{result.artifacts.requirements.length} ITEMS</span></header>
+                        {result.artifacts.requirements.map((requirement) => (
+                          <article key={requirement.id}>
+                            <div><code>{requirement.id}</code><span className={`priority priority-${requirement.priority}`}>{requirement.priority} · {requirement.release}</span></div>
+                            <h3>{requirement.title}</h3>
+                            <div className="requirement-flow">
+                              <section><span>01 用户问题</span><p>{requirementField(requirement, "userProblem")}</p></section>
+                              <section><span>02 需求分析</span><p>{requirementField(requirement, "analysis")}</p></section>
+                              <section><span>03 解决方案</span><p>{requirementField(requirement, "solution")}</p></section>
                             </div>
-                            <section><h3>目标</h3><ul>{result.artifacts.prd.goals.map((item) => <li key={item}>{item}</li>)}</ul></section>
-                            <section><h3>非目标</h3><ul>{result.artifacts.prd.nonGoals.map((item) => <li key={item}>{item}</li>)}</ul></section>
-                            <section><h3>风险</h3><ul>{result.artifacts.prd.risks.map((item) => <li key={item}>{item}</li>)}</ul></section>
-                            <section><h3>开放问题</h3><ul>{result.artifacts.prd.openQuestions.map((item) => <li key={item}>{item}</li>)}</ul></section>
+                            <div className="scope-grid">
+                              <section><h4>范围内</h4>{listField(requirement.inScope).length ? <ul>{listField(requirement.inScope).map((item) => <li key={item}>{item}</li>)}</ul> : <p>由验收标准界定。</p>}</section>
+                              <section><h4>范围外</h4>{listField(requirement.outOfScope).length ? <ul>{listField(requirement.outOfScope).map((item) => <li key={item}>{item}</li>)}</ul> : <p>未声明额外范围。</p>}</section>
+                            </div>
+                            <h4>验收标准</h4>
+                            <ul>{requirement.acceptanceCriteria.map((item) => <li key={item}>{item}</li>)}</ul>
+                            <div className="requirement-coverage">
+                              <span>{requirement.reviewIds.length} 条来源评论</span>
+                              <span>{requirementTests(result, requirement).length} 个测试覆盖</span>
+                            </div>
+                            <button onClick={() => openEvidence(requirement.title, requirementField(requirement, "userProblem"), requirement.reviewIds)}>查看来源评论 →</button>
                           </article>
-                          <aside className="requirement-index">
-                            <header><span>REQUIREMENT INDEX</span><b>{result.artifacts.requirements.length}</b></header>
-                            {result.artifacts.requirements.map((requirement) => (
-                              <article key={requirement.id}>
-                                <div><code>{requirement.id}</code><b className={`priority priority-${requirement.priority}`}>{requirement.priority}</b></div>
-                                <h3>{requirement.title}</h3>
-                                <p>{requirement.description}</p>
-                                <h4>验收标准</h4>
-                                <ul>{requirement.acceptanceCriteria.map((item) => <li key={item}>{item}</li>)}</ul>
-                                <button onClick={() => openEvidence(requirement.title, "该需求由以下用户评论证据推导。", requirement.reviewIds)}>
-                                  查看来源评论 ({requirement.reviewIds.length})
-                                </button>
-                              </article>
-                            ))}
-                          </aside>
-                        </div>
-                      ) : <Empty title="PRD 草案尚未生成" />}
-                    </section>
-                  )}
-
-                  {active === "tests" && (
-                    <section>
-                      <PanelHeader
-                        eyebrow="QUALITY PLAN"
-                        title="测试用例"
-                        description="测试直接验证需求，并继承需求背后的来源评论。"
-                      />
-                      {result.artifacts ? (
-                        <div className="data-table-wrap">
-                          <table className="data-table test-table">
-                            <thead><tr><th>用例</th><th>验证目标</th><th>执行步骤</th><th>预期结果</th><th>追溯</th></tr></thead>
-                            <tbody>
-                              {result.artifacts.testCases.map((test) => (
-                                <tr key={test.id}>
-                                  <td><code>{test.id}</code><StatusBadge status="neutral">{test.type}</StatusBadge></td>
-                                  <td><strong>{test.title}</strong><small>{test.preconditions.join("；") || "无特殊前置条件"}</small></td>
-                                  <td><ol>{test.steps.map((step) => <li key={step}>{step}</li>)}</ol></td>
-                                  <td>{test.expectedResult}</td>
-                                  <td>
-                                    <div className="trace-chips">{test.requirementIds.map((id) => <code key={id}>{id}</code>)}</div>
-                                    <button className="inline-button" onClick={() => openEvidence(test.title, "该测试通过需求继承以下来源评论。", test.reviewIds)}>
-                                      {test.reviewIds.length} 条评论 →
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : <Empty title="测试用例尚未生成" />}
-                    </section>
-                  )}
-
-                  {active === "trace" && (
-                    <section>
-                      <PanelHeader
-                        eyebrow="END-TO-END TRACEABILITY"
-                        title="追溯矩阵"
-                        description="逐行核对评论、发现、需求和测试之间是否存在完整链路。"
-                        action={<StatusBadge status={result.validation.passed ? "completed" : "warning"}>{result.validation.passed ? "完整" : "待修复"}</StatusBadge>}
-                      />
-                      {result.artifacts ? (
-                        <>
-                          <div className="trace-legend">
-                            <span>用户评论</span><i>→</i><span>问题发现</span><i>→</i><span>产品需求</span><i>→</i><span>测试验证</span>
-                          </div>
-                          <div className="trace-matrix">
-                            {result.artifacts.requirements.map((requirement) => {
-                              const findings = result.artifacts?.findings.filter((finding) => requirement.findingIds.includes(finding.id)) ?? [];
-                              const tests = requirementTests(result, requirement);
-                              return (
-                                <article key={requirement.id}>
-                                  <div className="trace-source">
-                                    <b>{requirement.reviewIds.length}</b>
-                                    <span>评论证据</span>
-                                    <button onClick={() => openEvidence(requirement.title, "本链路使用的源评论。", requirement.reviewIds)}>展开</button>
-                                  </div>
-                                  <i>→</i>
-                                  <div className="trace-node">
-                                    {findings.map((finding) => <code key={finding.id}>{finding.id}</code>)}
-                                    <strong>{findings.map((finding) => finding.title).join(" / ")}</strong>
-                                  </div>
-                                  <i>→</i>
-                                  <div className="trace-node trace-requirement">
-                                    <code>{requirement.id}</code>
-                                    <strong>{requirement.title}</strong>
-                                  </div>
-                                  <i>→</i>
-                                  <div className="trace-node">
-                                    {tests.map((test) => <code key={test.id}>{test.id}</code>)}
-                                    <strong>{tests.length} 个测试覆盖</strong>
-                                  </div>
-                                </article>
-                              );
-                            })}
-                          </div>
-                        </>
-                      ) : <Empty title="完整追溯链尚未形成" />}
-                    </section>
-                  )}
-
-                  {active === "audit" && (
-                    <section>
-                      <PanelHeader
-                        eyebrow="VALIDATION & REVISION"
-                        title="验证与修订日志"
-                        description="确定性验证器会删除无证据结论、纠正错误计数，并标记无法证明的假设。"
-                      />
-                      <div className="audit-grid">
-                        <section className="check-list">
-                          <header><span>VALIDATION CHECKS</span><b>{result.validation.checks.length}</b></header>
-                          {result.validation.checks.map((check) => (
-                            <article key={check.name}>
-                              <Dot status={check.status} />
-                              <div><h3>{check.name}</h3><p>{check.detail}</p></div>
-                              <StatusBadge status={check.status}>{check.status}</StatusBadge>
-                            </article>
-                          ))}
-                        </section>
-                        <section className="revision-list">
-                          <header><span>REVISION LOG</span><b>{result.validation.revisions?.length ?? 0}</b></header>
-                          {(result.validation.revisions ?? []).map((revision) => (
-                            <article key={revision.id}>
-                              <code>{revision.id}</code>
-                              <div><h3>{revision.action}</h3><p>{revision.detail}</p></div>
-                              <span className={`revision-action revision-${revision.action}`}>{revision.artifact}</span>
-                            </article>
-                          ))}
-                          {!(result.validation.revisions?.length) && (
-                            <Empty title="该缓存尚无修订日志" detail="重新运行分析后会记录确定性修订动作。" />
-                          )}
-                        </section>
+                        ))}
                       </div>
-                    </section>
-                  )}
-                </div>
-              </section>
-            </>
-          )}
+                    </div>
+                  ) : <Empty title="暂无 PRD" />}
+                </section>
+              )}
+
+              {active === "tests" && (
+                <section>
+                  <PanelHeader eyebrow="TEST COVERAGE" title="测试用例" description="每个用例关联对应需求与来源评论，用于验证需求是否真正解决评论中的问题。" />
+                  {result.artifacts?.testCases.length ? (
+                    <div className="data-table-wrap">
+                      <table className="data-table test-table">
+                        <thead><tr><th>用例</th><th>验证目标</th><th>步骤</th><th>预期结果</th><th>关联</th></tr></thead>
+                        <tbody>{result.artifacts.testCases.map((test) => (
+                          <tr key={test.id}>
+                            <td><code>{test.id}</code><span className="test-type">{testTypeLabel(test.type)}</span></td>
+                            <td><strong>{test.title}</strong><small>前置：{test.preconditions.join("；") || "无"}</small></td>
+                            <td><ol>{test.steps.map((step) => <li key={step}>{step}</li>)}</ol></td>
+                            <td>{test.expectedResult}</td>
+                            <td>
+                              <div className="trace-chips">{test.requirementIds.map((id) => <code key={id}>{id}</code>)}</div>
+                              <button className="inline-button" onClick={() => openEvidence(test.title, "该测试用例关联需求的来源评论", test.reviewIds)}>{test.reviewIds.length} 条来源评论 →</button>
+                            </td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  ) : <Empty title="暂无测试用例" />}
+                </section>
+              )}
+
+              {active === "trace" && (
+                <section>
+                  <PanelHeader eyebrow="TRACEABILITY" title="关联矩阵" description="逐项检查评论证据、问题发现、产品需求与测试用例之间的完整关联。" />
+                  {result.artifacts?.requirements.length ? (
+                    <>
+                      <div className="trace-legend"><span>评论</span><i>→</i><span>问题发现</span><i>→</i><span>产品需求</span><i>→</i><span>测试用例</span></div>
+                      <div className="trace-matrix">
+                        {result.artifacts.requirements.map((requirement) => {
+                          const findings = result.artifacts!.findings.filter((finding) => requirement.findingIds.includes(finding.id));
+                          const tests = requirementTests(result, requirement);
+                          return (
+                            <article key={requirement.id}>
+                              <div className="trace-source">
+                                <b>{requirement.reviewIds.length}</b><span>条来源评论</span>
+                                <button onClick={() => openEvidence(requirement.title, "该需求的全部来源评论", requirement.reviewIds)}>查看原文</button>
+                              </div>
+                              <i>→</i>
+                              <div className="trace-node">{findings.map((finding) => <span key={finding.id}><code>{finding.id}</code><strong>{finding.title}</strong></span>)}</div>
+                              <i>→</i>
+                              <div className="trace-node trace-requirement"><code>{requirement.id}</code><strong>{requirement.title}</strong><small>{requirement.priority} · {requirement.release}</small></div>
+                              <i>→</i>
+                              <div className="trace-node">{tests.map((test) => <span key={test.id}><code>{test.id}</code><strong>{test.title}</strong></span>)}</div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : <Empty title="暂无关联矩阵" />}
+                </section>
+              )}
+
+              {active === "audit" && (
+                <section>
+                  <PanelHeader eyebrow="VALIDATION LOG" title="验证记录" description="展示确定性校验结果、错误、修正和保留项。" />
+                  <div className="audit-grid">
+                    <div className="check-list">
+                      <header><b>校验结果</b><span>{result.validation.checks.length} CHECKS</span></header>
+                      {result.validation.checks.map((check) => (
+                        <article key={check.name}>
+                          <Dot status={check.status} />
+                          <div><h3>{check.name}</h3><p>{check.detail}</p></div>
+                          <StatusBadge status={check.status}>{check.status === "passed" ? "通过" : check.status === "failed" ? "失败" : "提示"}</StatusBadge>
+                        </article>
+                      ))}
+                    </div>
+                    <div className="revision-list">
+                      <header><b>修订记录</b><span>{result.validation.revisions.length} EVENTS</span></header>
+                      {result.validation.revisions.map((revision) => (
+                        <article key={revision.id}>
+                          <code>{revision.id}</code>
+                          <div><h3>{revision.artifact}</h3><p>{revision.detail}</p></div>
+                          <span className={`revision-action revision-${revision.action}`}>
+                            {revision.action === "removed" ? "已删除" : revision.action === "corrected" ? "已修正" : revision.action === "flagged" ? "已标记" : "已保留"}
+                          </span>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              )}
+            </div>
+          </section>
         </section>
-      </div>
+      )}
 
       {evidence && result && (
-        <EvidenceDrawer
-          selection={evidence}
-          reviews={result.cleanedReviews}
-          onClose={() => setEvidence(null)}
-        />
+        <EvidenceDrawer selection={evidence} reviews={result.cleanedReviews} onClose={() => setEvidence(null)} />
       )}
     </main>
   );

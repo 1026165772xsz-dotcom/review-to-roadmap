@@ -29,16 +29,19 @@ and storage logic must stay behind interfaces.
 
 ### Public third-party app reviews
 
-Use Apple's US iTunes customer-review RSS JSON feed:
+Use Apple's public iTunes customer-review RSS JSON feed for the US and China
+storefront adapters:
 
-`https://itunes.apple.com/us/rss/customerreviews/page={page}/id={appId}/sortby=mostrecent/json`
+`https://itunes.apple.com/{storefront}/rss/customerreviews/page={page}/id={appId}/sortby=mostrecent/json`
 
 The feed was manually verified for example app `839285684` on 2026-07-18. It returns
 review ID, author, update time, rating, app version, title, body, vote counts, and
 pagination links. Collection must:
 
-- force and record storefront `us`;
+- infer and record storefront from `/us/` or `/cn/` in the supplied App Store link;
 - use a conservative page cap and delay;
+- accept a review-count limit and inclusive date range, then continue pagination
+  until the count is met, the feed passes the range start, or the page cap is hit;
 - stop on empty/repeated pages;
 - retry transient errors with backoff;
 - preserve the source URL and collection timestamp;
@@ -54,22 +57,22 @@ this third-party example.
 
 Support documented UTF-8 JSON and CSV. Required semantic fields are:
 
-- `review_id`
 - `rating`
-- `title`
-- `body`
+- at least one of `title` or `body`
 - `date`
 
-Optional fields include `version`, `author`, `territory`, `language`, `source_url`,
-and vote counts. Import validation returns row-level errors without discarding
-valid rows.
+Optional fields include `review_id`, `version`, `author`, `territory`, `language`,
+`source_url`, and vote counts. A missing ID receives a deterministic local import ID.
+Import validation reports the invalid row and rejects the batch so malformed data is
+never silently discarded.
 
 ## Pipeline stages
 
 1. **Scope**
    - Validate URL/import and goal.
-   - Extract numeric app ID and enforce US storefront.
-   - Choose filters, sample cap, and limitations.
+   - Extract a numeric app ID or resolve a search-results link, then infer `us`/`cn`
+     from the URL path. The assignment example remains fixed to `us`.
+   - Choose a 1–500 review limit, inclusive date range, and limitations.
 2. **Collect**
    - Fetch RSS pages or parse import.
    - Save immutable raw artifact and provenance.
@@ -117,7 +120,8 @@ sort order.
 ## Runtime model implementation
 
 - **Model-driven work:** dynamic theme discovery, finding synthesis, requirements,
-  PRD, and linked test cases. The prompt contains no fixed app taxonomy.
+  PRD, and linked test cases. The prompt contains no fixed app taxonomy and requires
+  Simplified Chinese for all user-facing analysis while preserving source reviews.
 - **Deterministic work:** collection, normalization, exact-ID deduplication,
   descriptive statistics, evidence-ID filtering, support-count recomputation,
   dangling-link removal, and test coverage checks.
@@ -134,15 +138,20 @@ sort order.
   contradictory evidence and uncertainty. Code discards unknown review links,
   removes findings without evidence, derives requirement/test links from validated
   upstream artifacts, and recomputes support counts.
+- **Requirement shape:** every requirement records the user problem, requirement
+  analysis, proposed solution, in-scope and out-of-scope items, priority, release,
+  acceptance criteria, linked reviews, and covering tests.
 - **Verified run:** on 2026-07-18 the Chatbox OpenAI-compatible endpoint used
   `[L]gemini-3.5-flash` with strict `json_schema`; 50 US reviews produced two
-  themes, two findings, two requirements, and two tests, with all three traceability
+  themes, three findings, two requirements, and two tests, with the traceability
   checks passing. The labeled cache is under `web/samples/`.
 
 ## UI information architecture
 
-- **New analysis**: App Store URL, import dropzone, goal/constraints, filters,
-  model settings, and Start button.
+- **New analysis**: a focused home screen with App Store URL, import dropzone,
+  goal/constraints, collection size, and Start button.
+- **Validated examples**: completed validated runs are saved in browser storage with
+  app name, data count, goal/constraints, and the full report.
 - **Run timeline**: stage status, duration, attempts, intermediate counts, warnings,
   errors, and revisions.
 - **Evidence workspace**: tabs for raw, cleaned, themes, findings, roadmap, PRD,

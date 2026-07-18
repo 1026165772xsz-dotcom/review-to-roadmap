@@ -1,19 +1,60 @@
 import { NextResponse } from "next/server";
 import {
   cleanReviews,
-  collectUsReviews,
+  collectStorefrontReviews,
   describeReviews,
-  extractAppId,
+  filterReviewsForScope,
+  lookupAppName,
   normalizeImportedReviews,
+  parseAppStoreLink,
+  searchApps,
 } from "../../lib/reviews";
 import {
   generateArtifacts,
   getModelConfig,
   validateAndRepairArtifacts,
 } from "../../lib/model";
-import type { Review, RunResult } from "../../lib/pipeline-types";
+import type { Review, RunResult, Storefront } from "../../lib/pipeline-types";
 
 export const runtime = "nodejs";
+
+function importedDatasetName(value: unknown): string {
+  const candidate = String(value || "")
+    .replace(/\.(json|csv)$/i, "")
+    .trim();
+  return candidate || "导入评论数据集";
+}
+
+function dateOnly(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function validDate(value: unknown, fallback: string) {
+  const candidate = String(value || "");
+  return /^\d{4}-\d{2}-\d{2}$/.test(candidate) &&
+    !Number.isNaN(Date.parse(`${candidate}T00:00:00.000Z`))
+    ? candidate
+    : fallback;
+}
+
+function inferImportedStorefront(rows: unknown[]): Storefront {
+  const territories = rows
+    .map((row) =>
+      String(
+        (row as Record<string, unknown>)?.territory ??
+          (row as Record<string, unknown>)?.storefront ??
+          "",
+      )
+        .trim()
+        .toLowerCase(),
+    )
+    .filter(Boolean);
+  return territories.some((value) =>
+    ["cn", "chn", "china", "中国", "中国区"].includes(value),
+  )
+    ? "cn"
+    : "us";
+}
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
@@ -21,8 +62,12 @@ export async function POST(request: Request) {
     const input = (await request.json()) as {
       appUrl?: string;
       goal?: string;
-      maxPages?: number;
+      reviewLimit?: number;
+      dateFrom?: string;
+      dateTo?: string;
       importedReviews?: unknown[];
+      datasetName?: string;
+      resolvedAppId?: string;
     };
     const goal = String(input.goal || "").trim();
     if (goal.length < 8) {
@@ -32,34 +77,134 @@ export async function POST(request: Request) {
       );
     }
 
-    const requestedPages = Math.min(Math.max(Number(input.maxPages) || 2, 1), 10);
+    const today = new Date();
+    const sevenDaysAgo = new Date(today);
+    sevenDaysAgo.setUTCDate(today.getUTCDate() - 6);
+    const dateTo = validDate(input.dateTo, dateOnly(today));
+    const dateFrom = validDate(input.dateFrom, dateOnly(sevenDaysAgo));
+    if (Date.parse(dateFrom) > Date.parse(dateTo)) {
+      return NextResponse.json(
+        { error: "开始日期不能晚于结束日期。" },
+        { status: 400 },
+      );
+    }
+
+    const reviewLimit = Math.min(
+      Math.max(Math.floor(Number(input.reviewLimit) || 50), 1),
+      500,
+    );
+    const pageCap = 10;
     const warnings: string[] = [];
     let appId: string | null = null;
+    let appName = "";
     let rawReviews: Review[] = [];
     let completedPages = 0;
     let partial = false;
     let sourceKind: "app_store_rss" | "import" = "app_store_rss";
+    let storefront: Storefront = "us";
 
     if (Array.isArray(input.importedReviews) && input.importedReviews.length > 0) {
       sourceKind = "import";
-      rawReviews = normalizeImportedReviews(input.importedReviews);
-      completedPages = 0;
-      warnings.push("本次运行使用导入数据，没有访问 App Store。");
+      storefront = inferImportedStorefront(input.importedReviews);
+      rawReviews = normalizeImportedReviews(input.importedReviews, storefront);
+      appName = importedDatasetName(input.datasetName);
+      warnings.push(
+        "本次运行分析用户导入的数据，未重新向 App Store 发起采集请求；评论来源和商店区域以导入文件说明为准。",
+      );
     } else {
-      const extracted = extractAppId(String(input.appUrl || ""));
-      appId = extracted.appId;
-      if (extracted.warning) warnings.push(extracted.warning);
-      const collected = await collectUsReviews(appId, requestedPages);
+      const reference = parseAppStoreLink(String(input.appUrl || ""));
+      storefront = reference.storefront;
+      if (reference.kind === "search") {
+        const candidates = await searchApps(reference.searchTerm, storefront);
+        if (!candidates.length) {
+          return NextResponse.json(
+            {
+              error:
+                `${storefront === "us" ? "美国区" : "中国区"}没有找到“${reference.searchTerm}”对应的应用。` +
+                "请确认链接区域是否正确，或打开应用详情页后复制包含 /id数字 的链接。",
+            },
+            { status: 404 },
+          );
+        }
+        const selected = input.resolvedAppId
+          ? candidates.find(
+              (candidate) => candidate.appId === String(input.resolvedAppId),
+            )
+          : candidates.length === 1
+            ? candidates[0]
+            : null;
+        if (!selected) {
+          return NextResponse.json(
+            {
+              code: "APP_SELECTION_REQUIRED",
+              storefront,
+              searchTerm: reference.searchTerm,
+              candidates,
+            },
+            { status: 409 },
+          );
+        }
+        appId = selected.appId;
+        appName = selected.appName;
+      } else {
+        appId = reference.appId;
+      }
+      if (!appId) {
+        throw new Error("未能确定具体应用 ID。");
+      }
+
+      const [collected, resolvedName] = await Promise.all([
+        collectStorefrontReviews(appId, storefront, {
+          reviewLimit,
+          dateFrom,
+          dateTo,
+          maxPages: pageCap,
+        }),
+        appName ? Promise.resolve(appName) : lookupAppName(appId, storefront),
+      ]);
       rawReviews = collected.reviews;
       completedPages = collected.completedPages;
       partial = collected.partial;
-      if (partial) warnings.push("评论仅部分收集成功；结论必须结合该限制解读。");
+      appName = appName || resolvedName || "应用名称未获取";
+      if (!resolvedName) {
+        warnings.push("未能读取应用名称，报告保留 App ID 作为来源元数据。");
+      }
+      if (partial) {
+        warnings.push("评论仅部分收集成功；结论必须结合该限制解读。");
+      }
     }
 
-    const { cleanedReviews, duplicateReviewIds } = cleanReviews(rawReviews);
+    const cleaned = cleanReviews(rawReviews);
+    const cleanedReviews = filterReviewsForScope(
+      cleaned.cleanedReviews,
+      dateFrom,
+      dateTo,
+      reviewLimit,
+    );
+    const duplicateReviewIds = cleaned.duplicateReviewIds;
+
+    if (cleanedReviews.length < reviewLimit) {
+      warnings.push(
+        `所选日期范围内仅获得 ${cleanedReviews.length} 条有效评论，少于请求的 ${reviewLimit} 条；系统按实际可用数据分析。`,
+      );
+    }
+    if (
+      sourceKind === "app_store_rss" &&
+      completedPages === pageCap &&
+      cleanedReviews.length < reviewLimit
+    ) {
+      warnings.push(`已达到 ${pageCap} 页采集上限，未继续向 Apple 请求更多页面。`);
+    }
+
     if (cleanedReviews.length < 3) {
+      const regionalHint =
+        storefront === "cn" && sourceKind === "app_store_rss"
+          ? "当前网络路径下 Apple 中国区 RSS 可能未返回评论；可稍后重试，或导入来源明确的中国区 JSON/CSV 数据。"
+          : "请调整日期范围、更换应用，或导入来源明确的 JSON/CSV 数据。";
       return NextResponse.json(
-        { error: "有效评论少于 3 条，证据不足，未生成产品结论。" },
+        {
+          error: `日期范围 ${dateFrom} 至 ${dateTo} 内仅有 ${cleanedReviews.length} 条有效评论，少于生成分析所需的 3 条；未生成产品结论。${regionalHint}`,
+        },
         { status: 422 },
       );
     }
@@ -90,11 +235,10 @@ export async function POST(request: Request) {
       artifacts = validated.artifacts;
       checks = validated.checks;
       revisions = validated.revisions;
-      modelMessage = "结构化模型输出已通过确定性证据与链接校验。";
+      modelMessage = "模型分析已完成，并通过确定性证据与关联校验。";
     } catch (error) {
       const message = error instanceof Error ? error.message : "未知模型错误";
-      modelStatus =
-        message === "AI_API_KEY_MISSING" ? "unavailable" : "failed";
+      modelStatus = message === "AI_API_KEY_MISSING" ? "unavailable" : "failed";
       modelMessage =
         message === "AI_API_KEY_MISSING"
           ? "未配置 AI_API_KEY：已完成收集、清洗和统计，未伪造语义结论。"
@@ -121,13 +265,20 @@ export async function POST(request: Request) {
       source: {
         kind: sourceKind,
         appId,
-        storefront: "us",
+        appName,
+        storefront,
         collectedAt: new Date().toISOString(),
-        requestedPages,
+        requestedReviewCount: reviewLimit,
+        requestedPages: sourceKind === "import" ? 0 : pageCap,
         completedPages,
         partial,
       },
-      scope: { goal, warnings },
+      scope: {
+        goal,
+        reviewLimit,
+        dateRange: { from: dateFrom, to: dateTo },
+        warnings,
+      },
       rawReviews,
       cleanedReviews,
       duplicateReviewIds,
@@ -154,23 +305,23 @@ export async function POST(request: Request) {
           id: "scope",
           label: "范围确定",
           status: "completed",
-          detail: `目标已记录；美国区；最多 ${requestedPages} 页。`,
+          detail: `${storefront === "us" ? "美国区" : "中国区"}；${dateFrom} 至 ${dateTo}；最多 ${reviewLimit} 条。`,
         },
         {
           id: "collect",
           label: "评论收集",
           status: partial ? "warning" : "completed",
-          detail: `${rawReviews.length} 条原始评论。`,
+          detail: `${rawReviews.length} 条原始评论；完成 ${completedPages} 页。`,
         },
         {
           id: "clean",
-          label: "清洗去重",
+          label: "清洗与范围筛选",
           status: "completed",
-          detail: `${cleanedReviews.length} 条保留，${duplicateReviewIds.length} 条重复。`,
+          detail: `${cleanedReviews.length} 条进入分析，${duplicateReviewIds.length} 条重复被移除。`,
         },
         {
           id: "model",
-          label: "语义分析",
+          label: "动态语义分析",
           status:
             modelStatus === "completed"
               ? "completed"
@@ -181,7 +332,7 @@ export async function POST(request: Request) {
         },
         {
           id: "validate",
-          label: "可追溯验证",
+          label: "关联验证",
           status: artifacts ? "completed" : "warning",
           detail: artifacts
             ? `${checks.length} 项校验完成。`

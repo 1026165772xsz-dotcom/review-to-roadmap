@@ -1,573 +1,30 @@
 {
-  "runId": "RUN-20260718035101",
+  "runId": "RUN-20260718045124",
   "source": {
-    "kind": "app_store_rss",
+    "kind": "import",
     "appId": "839285684",
+    "appName": "Workout for Women: Fit at Home",
     "storefront": "us",
-    "collectedAt": "2026-07-18T03:51:01.571Z",
+    "collectedAt": "2026-07-18T04:51:24.735Z",
+    "requestedReviewCount": 50,
     "requestedPages": 1,
-    "completedPages": 1,
+    "completedPages": 0,
     "partial": false
   },
   "scope": {
-    "goal": "重点分析最近低评分评价中的订阅透明度和锻炼可用性，并明确证据限制。",
-    "warnings": []
+    "goal": "重点分析最近低评分评论中的订阅透明度和锻炼可用性，并明确证据限制。",
+    "reviewLimit": 50,
+    "dateRange": {
+      "from": "2026-06-09",
+      "to": "2026-07-16"
+    },
+    "warnings": [
+      "该离线样例基于先前从 Apple 美国区评论 RSS 收集并缓存的真实评论重新分析；生成本报告时未再次请求 App Store。"
+    ]
   },
   "rawReviews": [
     {
-      "reviewId": "appstore:14308859067",
-      "author": "kittywon1009",
-      "rating": 5,
-      "version": "8.4.27",
-      "title": "Download right now",
-      "body": "Love it",
-      "date": "2026-07-15T21:55:57-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14307471563",
-      "author": "SugarLux",
-      "rating": 5,
-      "version": "8.4.26",
-      "title": "Love This App",
-      "body": "Finally I’m motivated!!! Daily!!!",
-      "date": "2026-07-15T13:00:05-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14306466803",
-      "author": "Lyssarosanna",
-      "rating": 2,
-      "version": "8.4.27",
-      "title": "No longer free????",
-      "body": "I’ve been using and loving this app for years. Now after recent update, it won’t let me do anything without a subscription. Still claims that you can use for free, so please fix this!!! Tried to contact and it said my email couldn’t be sent. Hoping they read these??",
-      "date": "2026-07-15T07:52:38-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14303029084",
-      "author": "Mallorykras",
-      "rating": 3,
-      "version": "8.4.27",
-      "title": "Paying",
-      "body": "I’m not paying to workout that is stupid",
-      "date": "2026-07-14T10:55:53-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14297707993",
-      "author": "K3kio",
-      "rating": 1,
-      "version": "8.4.26",
-      "title": "Poor handling of informing people of their subscription and where to find out information about it",
-      "body": "Hi,\n\nI subscribed to what I thought was a year plan for 39.99 and a 6 day trial. It did not let me know before the trail was over so I couldn’t cancel it. I was going to keep it but then discovered that it was 39.99 per month not 39.99 for the entire year. This was very misleading. When I tried to go into your app to see my subscription detail I could not find it any where. \n\nI would like a refund of the money that was taken out of my account. And I have already cancelled my subscription",
-      "date": "2026-07-13T04:29:12-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14297668170",
-      "author": "JenBro27",
-      "rating": 5,
-      "version": "8.4.26",
-      "title": "Perfect for in your 50’s",
-      "body": "This is a great workout especially for women in their 50’s .",
-      "date": "2026-07-13T04:15:19-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14291852699",
-      "author": "No customer supporttt",
-      "rating": 1,
-      "version": "8.4.26",
-      "title": "I cannot log into app",
-      "body": "I paid for a year membership and I cannot log into the account because it says it does not exist. I’ve tried to message the company and it says my message seems like spam and my inquiry won’t be submitted. I’ve tried multiple ways to submit to bypass this with no luck. There is no way to contact them otherwise and now I have 8 months that’s I paid for left that I do not have access to and all I want is to be able to access the app. So now what…",
-      "date": "2026-07-11T15:45:23-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14290422468",
-      "author": "NannaAy",
-      "rating": 5,
-      "version": "8.4.26",
-      "title": "Full Body Slim",
-      "body": "Great App",
-      "date": "2026-07-11T07:48:09-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14286721683",
-      "author": "pinkbarbwire",
-      "rating": 1,
-      "version": "8.4.26",
-      "title": "capitalism ruined it",
-      "body": "i used this app back in 2023 to lose weight i downloaded it back in 2026 EVERYTHING requires money , everything is behind a paywall.. why make a app free if you’re gonna do mini in-app purchases for everything.",
-      "date": "2026-07-10T09:19:28-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14280991777",
-      "author": "67 ff",
-      "rating": 3,
-      "version": "8.4.26",
-      "title": "Crazy",
-      "body": "It really doesn’t work",
-      "date": "2026-07-09T00:04:50-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14279948531",
-      "author": "Kv223",
-      "rating": 1,
-      "version": "8.4.26",
-      "title": "Deleted after years of use",
-      "body": "I used to LOVE this app. It allowed me to access work outs on my own time, in my own way. It was free forever, then recently required 90sec ads to do workouts, which was fine. All of a sudden I couldn’t access anything without paying an outrageous price. Apparently for them, money is more important than helping all people now. Used to be great, now is not at all.",
-      "date": "2026-07-08T17:10:06-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14277925854",
-      "author": "Walet P.",
-      "rating": 1,
-      "version": "8.4.25",
-      "title": "The SHEIN ads are out of control",
-      "body": "While you’re working out, the app will close and the Shein website will open and this will happen multiple times without you prompting or touching your phone",
-      "date": "2026-07-08T05:59:25-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14276572019",
-      "author": "ahcj k",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "Great workouts",
-      "body": "I’m just starting and they have all types of exercises and all types of levels so u choose the one that’s best for you",
-      "date": "2026-07-07T21:01:24-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14276064361",
-      "author": "squishymallow",
-      "rating": 1,
-      "version": "8.4.26",
-      "title": "Free trial wasn’t free",
-      "body": "I wanted to try the free trial, I was told in app that there would be no charge until the end of the free trial and you guys immediately charged me! Now there is just a charge pending and I can’t pay for it. I’d like the trial to be cancelled so I don’t get charged the 39.99! I’m broke as hell and this is just ruining my experience. I used to use this app for free all the time and now suddenly I HAVE to pay or use a free trial? This is very disheartening. Please cancel my trial and cancel the payment so I don’t get charged. Thanks. Also wanted to just contact support for this but kept getting flagged as “spam” so yeah.",
-      "date": "2026-07-07T17:45:43-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14275682276",
-      "author": "Alex Symone",
-      "rating": 4,
-      "version": "8.4.26",
-      "title": "Updates",
-      "body": "I’ve had this app for over five years now and I’ve loved them, but hate how they kept going from completely free to charging for everything now. Really great app but not paying for it.",
-      "date": "2026-07-07T15:15:30-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14275420028",
-      "author": "For real yes",
-      "rating": 4,
-      "version": "8.4.26",
-      "title": "Cost",
-      "body": "I get it life is not easy you have to pay for stuff but really? Why does it have to cost money I want a workout im under 18 no job how do I pay? Still the question were understandable seemed like it was really gonna help",
-      "date": "2026-07-07T13:38:21-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14274175102",
-      "author": "MommyJ&K",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "Nice",
-      "body": "I love it",
-      "date": "2026-07-07T07:13:54-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14271423099",
-      "author": "Nova700",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "Very good!",
-      "body": "A very good app for motivation and everything, it’s fun to do for me at least, I love the warm ups and cool downs and demonstrations. Worth the money really.",
-      "date": "2026-07-06T13:45:22-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14270786563",
-      "author": "Sparkkles28",
-      "rating": 2,
-      "version": "8.4.25",
-      "title": "Started great, then locked up",
-      "body": "The app allows you to access almost everything at the start, and then begins to restrict. I’ve had the app for over a year now and I am unable to do anything at all. I cannot do saved workouts or any other plan that I used to be able to access after watching over a minute of ads.",
-      "date": "2026-07-06T10:20:45-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14264918620",
-      "author": "Meotdjsscsjdvddng",
-      "rating": 1,
-      "version": "8.4.25",
-      "title": "Idk",
-      "body": "It made me pay after the first day and u didn’t like it",
-      "date": "2026-07-04T23:49:12-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14260733949",
-      "author": "Be a  good   Eate",
-      "rating": 4,
-      "version": "8.4.25",
-      "title": "Maggie",
-      "body": "It's  ok",
-      "date": "2026-07-03T22:08:01-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14254614594",
-      "author": "Catica Botero",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "The best!!",
-      "body": "This app has everything you need to get in shape and be healthy. Very easy to follow good music and great workouts. Highly recommended.",
-      "date": "2026-07-02T10:27:16-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14251432995",
-      "author": "gsss123",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "Very good app",
-      "body": "I am really enjoying this app… lots of different options.",
-      "date": "2026-07-01T16:30:25-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14250373918",
-      "author": "knsyoung",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "Love this app!",
-      "body": "Finally found an app that fits my workout needs!",
-      "date": "2026-07-01T10:29:44-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14249980354",
-      "author": "Workout 53",
-      "rating": 3,
-      "version": "8.4.25",
-      "title": "Great app, downloads impossible",
-      "body": "This app and the workouts are great. Even with a paid subscription, you cannot download. No help or steps from online searches help.",
-      "date": "2026-07-01T08:39:13-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14246967026",
-      "author": "Workwork Wanda",
-      "rating": 3,
-      "version": "8.4.25",
-      "title": "Cannot access paid subscription",
-      "body": "I was logged out of the app recently and cannot log back in to access my workouts and benefits of my paid subscription",
-      "date": "2026-06-30T15:30:32-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14243194565",
-      "author": "Alexiana96",
-      "rating": 1,
-      "version": "8.4.25",
-      "title": "Nothing but paywalls",
-      "body": "Is there anything that is free on this app anymore?? Even workouts I had previously saved now ask you to pay. Ridiculous",
-      "date": "2026-06-29T18:47:03-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14241644246",
-      "author": "Lirovi",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "Great for beginners",
-      "body": "I’ve been off and on with the Sweat app but it’s a lot of dedication from the start. Workout for Women from home and gym it’s great for beginners and it’s not killer or time consuming. I can fit 20 min or less anytime in between my schedule. Works out aren’t out of this world and one can sustain it for beginners. Def recommend!",
-      "date": "2026-06-29T09:45:23-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14229833137",
-      "author": "🐯🪷",
-      "rating": 4,
-      "version": "8.4.25",
-      "title": "Good, but...",
-      "body": "I LOVE this app. Great workouts for all ages. But... I am on the free version and there are a lot of things that I can't do without paying. Still has good options for the free version but please allow the free version to make me able to do more things.",
-      "date": "2026-06-26T12:13:48-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14227812994",
-      "author": "Duchess2020",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "Thank you",
-      "body": "Im\nLiking the app so far thanks so Much!!!",
-      "date": "2026-06-26T01:50:46-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14225692756",
-      "author": ".:)…..",
-      "rating": 5,
-      "version": "8.4.25",
-      "title": "￼So great",
-      "body": "Short workouts perfect for anyday",
-      "date": "2026-06-25T11:51:31-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14222226181",
-      "author": "JessiRuff",
-      "rating": 1,
-      "version": "8.4.25",
-      "title": "Scam and expensive",
-      "body": "Cancelled my subscription and then received not one but two charges in the same day totaling almost $100!!! Don’t do it! Not worth it.",
-      "date": "2026-06-24T14:58:30-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14221168828",
-      "author": "sweet_milky",
-      "rating": 3,
-      "version": "8.4.25",
-      "title": "Subscriptions",
-      "body": "The is a good workout app but the only thing that i don’t like is that it said it was giving me a free subscription because it was my first time using this app, i get the subscription and its charged me 30 dollars idk if i did something wrong but warning, just stick to the free version and don’t be scammed like me 😭",
-      "date": "2026-06-24T09:06:59-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14220597773",
-      "author": "Dawn30000",
-      "rating": 5,
-      "version": "8.4.24",
-      "title": "The Best Workout App in the World",
-      "body": "Update, June 24, 2026 - I’ve been using this app for a while and I like it even more than when I started.  One of the rare and fantastic things about the workouts is that they are genuinely well thought out, really nicely put together.  It seems a person sat down and thought this through and put the exercises in the right order and the most beneficial exercises.  So, there are no surprises.  The workouts do what they say they will do.  Anyway, I do wish they’d put out some new PROGRAMS, though I’m sure at some point they will.   ———-         I am absolutely crazy about this app.  It has everything, almost (no tai chi, yet).  All types of exercises and yoga . . . Of various lengths.  I am on a 30 day dumbbell program right now.  The variety of exercises in that one program is amazing.  I’ve never seen some of those moves.  Also, doing a 7-minute workout in the morning; love those unique moves, too.  Basically, you get this and you don’t need anything else.  I downloaded dozens of workout apps and this is the one who stood out way, way above the others; nothing even compares. Totally love it!",
-      "date": "2026-06-24T06:22:35-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14217181753",
-      "author": "🥨ADS",
-      "rating": 5,
-      "version": "8.4.24",
-      "title": "Good but why subscription??!!😭",
-      "body": "The app is good! I had it once before but I stopped using it then I started using again then bam u have to get a subscription on the 4th day. I don’t know why but I just hope it won’t happen again. Anyway besides that the app is pretty good. Though I do suggest getting younger ages below 18 because some girls who want to change and get a bit healthier in 6th grade or older can be a better version of themselves.",
-      "date": "2026-06-23T08:49:01-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14212862587",
-      "author": "Bobillena",
-      "rating": 1,
-      "version": "8.4.24",
-      "title": "Subscription",
-      "body": "Cancelled subscription and still got charged for it. No spot in app to manage no place on website either. Went to contact support and every time I hit submit it would say the request couldn’t be submitted because it’s spam. Don’t get app it not free it will make you sign up for a subscription and not let you cancel it.",
-      "date": "2026-06-22T06:28:51-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14210920635",
-      "author": "kyacma",
-      "rating": 1,
-      "version": "8.4.24",
-      "title": "Free Version So Frustrating",
-      "body": "I do not care if I have to watch ads but what I do care about is if I get a pop up screen with no continuation option only advertising the paid version. The workout is available with ads yet the interface traps you with their predatory ads.",
-      "date": "2026-06-21T16:55:36-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14209021980",
-      "author": "Jessrn2021",
-      "rating": 5,
-      "version": "8.4.23",
-      "title": "Great app",
-      "body": "Love the variety of the workouts and being able to choose different programs",
-      "date": "2026-06-21T06:10:42-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14204125134",
-      "author": "Tinazwrld143",
-      "rating": 1,
-      "version": "8.4.24",
-      "title": "Free trial SCAM",
-      "body": "I downloaded this app yesterday and I wanted to try the 1-week free trial, but once I used the Apple Pay feature to subscribe to the free trial I was charged $29.99!? Dealing with my bank now to get my money back but it literally said I would not get charged until a week after.",
-      "date": "2026-06-19T23:19:22-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14203283136",
-      "author": "DianaG0718",
-      "rating": 5,
-      "version": "8.4.24",
-      "title": "My #1.",
-      "body": "Life changing. <3",
-      "date": "2026-06-19T17:38:51-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14190183704",
-      "author": "ftmh atash",
-      "rating": 5,
-      "version": "8.4.23",
-      "title": "My opinio",
-      "body": "It’s perfect",
-      "date": "2026-06-16T09:55:44-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14187519047",
-      "author": "Kendall WFW Review",
-      "rating": 5,
-      "version": "8.4.23",
-      "title": "Kendall Serage WFW Review",
-      "body": "This workout app is probably the best option out there! It gives me so much motivation and excitement to get up and do the workouts in the morning. The best thing about it is that you can pick the type of workouts you want to focus on, whether it’s pilates, wall pilates, fitness, postpartum workouts, and more! Truly the best option.🫶🏻",
-      "date": "2026-06-15T16:48:35-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14185702009",
-      "author": "Sassy_syn",
-      "rating": 4,
-      "version": "8.4.23",
-      "title": "Syn",
-      "body": "I had a trouble with a few things but I really love this app and I definitely feel like I wanna do more!",
-      "date": "2026-06-15T06:53:29-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14174937162",
-      "author": "Jude /Judith",
-      "rating": 1,
-      "version": "8.4.23",
-      "title": "Stupid",
-      "body": "It let me start my training on the \"free app\" but the second day it was making me have to pay to continue so I don't recommend getting it unless u have the money to waste on it if u do it's pretty great",
-      "date": "2026-06-12T11:44:17-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14174692818",
-      "author": "gioriadyu.dire",
-      "rating": 5,
-      "version": "8.4.21",
-      "title": "Workout at home",
-      "body": "Amazing",
-      "date": "2026-06-12T10:26:30-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14174457575",
-      "author": "Karley V.",
-      "rating": 5,
-      "version": "8.4.21",
-      "title": "Easy to follow along",
-      "body": "Love the easy every day consistency. The daily quotes help me with my mental health and keep me motivated.",
-      "date": "2026-06-12T09:16:02-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14167037105",
-      "author": "Yes yes no no no",
-      "rating": 5,
-      "version": "8.4.22",
-      "title": "I’m giving it five stars so you can see it",
-      "body": "It’s OK for the first day, but as soon as you hit the second day, it fires in your face, a bunch of different ads to get their premium, which you have to pay for and you can’t get to the without paying",
-      "date": "2026-06-10T11:25:33-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14166078145",
-      "author": "Akslug",
-      "rating": 1,
-      "version": "8.4.21",
-      "title": "🧐🧐🧐🧐🧐🧐",
-      "body": "You told me a free trial for a week and the charged me $19.99 right away. What can I do?!",
-      "date": "2026-06-10T06:35:45-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14165948645",
-      "author": "Yuri GHP",
-      "rating": 1,
-      "version": "8.4.21",
-      "title": "They say is free but they charge you",
-      "body": "They offer a free week then when you accept they charge you. Also doesn’t let you use the free part of the app anymore. Very disappointed I used to love this app",
-      "date": "2026-06-10T05:56:48-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    },
-    {
-      "reviewId": "appstore:14163546305",
-      "author": "Brendaaaa :)",
-      "rating": 5,
-      "version": "8.4.21",
-      "title": "Great app!",
-      "body": "I started using this app when I was in the Marines and am now using it postpartum! I still love it! I have purchased the membership a couple times with breaks in between. So I like how convenient it is to be able to take a break. No match for an expensive gym membership. I prefer this for its simplicity and motivational content. I can work around my babies naps now that I’m almost a year postpartum. I’m also easing my body back into movement by doing the postpartum recovery plan! There’s so many options. And I have a bad back and knee problem, along with shoulder issues too. Just need to listen to your body. Check it out!!",
-      "date": "2026-06-09T13:29:24-07:00",
-      "territory": "US",
-      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
-    }
-  ],
-  "cleanedReviews": [
-    {
-      "reviewId": "appstore:14308859067",
+      "reviewId": "import:appstore:14308859067",
       "author": "kittywon1009",
       "rating": 5,
       "version": "8.4.27",
@@ -578,7 +35,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14307471563",
+      "reviewId": "import:appstore:14307471563",
       "author": "SugarLux",
       "rating": 5,
       "version": "8.4.26",
@@ -589,7 +46,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14306466803",
+      "reviewId": "import:appstore:14306466803",
       "author": "Lyssarosanna",
       "rating": 2,
       "version": "8.4.27",
@@ -600,7 +57,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14303029084",
+      "reviewId": "import:appstore:14303029084",
       "author": "Mallorykras",
       "rating": 3,
       "version": "8.4.27",
@@ -611,7 +68,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14297707993",
+      "reviewId": "import:appstore:14297707993",
       "author": "K3kio",
       "rating": 1,
       "version": "8.4.26",
@@ -622,7 +79,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14297668170",
+      "reviewId": "import:appstore:14297668170",
       "author": "JenBro27",
       "rating": 5,
       "version": "8.4.26",
@@ -633,7 +90,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14291852699",
+      "reviewId": "import:appstore:14291852699",
       "author": "No customer supporttt",
       "rating": 1,
       "version": "8.4.26",
@@ -644,7 +101,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14290422468",
+      "reviewId": "import:appstore:14290422468",
       "author": "NannaAy",
       "rating": 5,
       "version": "8.4.26",
@@ -655,7 +112,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14286721683",
+      "reviewId": "import:appstore:14286721683",
       "author": "pinkbarbwire",
       "rating": 1,
       "version": "8.4.26",
@@ -666,7 +123,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14280991777",
+      "reviewId": "import:appstore:14280991777",
       "author": "67 ff",
       "rating": 3,
       "version": "8.4.26",
@@ -677,7 +134,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14279948531",
+      "reviewId": "import:appstore:14279948531",
       "author": "Kv223",
       "rating": 1,
       "version": "8.4.26",
@@ -688,7 +145,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14277925854",
+      "reviewId": "import:appstore:14277925854",
       "author": "Walet P.",
       "rating": 1,
       "version": "8.4.25",
@@ -699,7 +156,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14276572019",
+      "reviewId": "import:appstore:14276572019",
       "author": "ahcj k",
       "rating": 5,
       "version": "8.4.25",
@@ -710,7 +167,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14276064361",
+      "reviewId": "import:appstore:14276064361",
       "author": "squishymallow",
       "rating": 1,
       "version": "8.4.26",
@@ -721,7 +178,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14275682276",
+      "reviewId": "import:appstore:14275682276",
       "author": "Alex Symone",
       "rating": 4,
       "version": "8.4.26",
@@ -732,7 +189,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14275420028",
+      "reviewId": "import:appstore:14275420028",
       "author": "For real yes",
       "rating": 4,
       "version": "8.4.26",
@@ -743,7 +200,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14274175102",
+      "reviewId": "import:appstore:14274175102",
       "author": "MommyJ&K",
       "rating": 5,
       "version": "8.4.25",
@@ -754,7 +211,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14271423099",
+      "reviewId": "import:appstore:14271423099",
       "author": "Nova700",
       "rating": 5,
       "version": "8.4.25",
@@ -765,7 +222,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14270786563",
+      "reviewId": "import:appstore:14270786563",
       "author": "Sparkkles28",
       "rating": 2,
       "version": "8.4.25",
@@ -776,7 +233,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14264918620",
+      "reviewId": "import:appstore:14264918620",
       "author": "Meotdjsscsjdvddng",
       "rating": 1,
       "version": "8.4.25",
@@ -787,7 +244,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14260733949",
+      "reviewId": "import:appstore:14260733949",
       "author": "Be a  good   Eate",
       "rating": 4,
       "version": "8.4.25",
@@ -798,7 +255,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14254614594",
+      "reviewId": "import:appstore:14254614594",
       "author": "Catica Botero",
       "rating": 5,
       "version": "8.4.25",
@@ -809,7 +266,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14251432995",
+      "reviewId": "import:appstore:14251432995",
       "author": "gsss123",
       "rating": 5,
       "version": "8.4.25",
@@ -820,7 +277,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14250373918",
+      "reviewId": "import:appstore:14250373918",
       "author": "knsyoung",
       "rating": 5,
       "version": "8.4.25",
@@ -831,7 +288,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14249980354",
+      "reviewId": "import:appstore:14249980354",
       "author": "Workout 53",
       "rating": 3,
       "version": "8.4.25",
@@ -842,7 +299,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14246967026",
+      "reviewId": "import:appstore:14246967026",
       "author": "Workwork Wanda",
       "rating": 3,
       "version": "8.4.25",
@@ -853,7 +310,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14243194565",
+      "reviewId": "import:appstore:14243194565",
       "author": "Alexiana96",
       "rating": 1,
       "version": "8.4.25",
@@ -864,7 +321,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14241644246",
+      "reviewId": "import:appstore:14241644246",
       "author": "Lirovi",
       "rating": 5,
       "version": "8.4.25",
@@ -875,7 +332,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14229833137",
+      "reviewId": "import:appstore:14229833137",
       "author": "🐯🪷",
       "rating": 4,
       "version": "8.4.25",
@@ -886,7 +343,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14227812994",
+      "reviewId": "import:appstore:14227812994",
       "author": "Duchess2020",
       "rating": 5,
       "version": "8.4.25",
@@ -897,7 +354,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14225692756",
+      "reviewId": "import:appstore:14225692756",
       "author": ".:)…..",
       "rating": 5,
       "version": "8.4.25",
@@ -908,7 +365,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14222226181",
+      "reviewId": "import:appstore:14222226181",
       "author": "JessiRuff",
       "rating": 1,
       "version": "8.4.25",
@@ -919,7 +376,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14221168828",
+      "reviewId": "import:appstore:14221168828",
       "author": "sweet_milky",
       "rating": 3,
       "version": "8.4.25",
@@ -930,7 +387,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14220597773",
+      "reviewId": "import:appstore:14220597773",
       "author": "Dawn30000",
       "rating": 5,
       "version": "8.4.24",
@@ -941,7 +398,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14217181753",
+      "reviewId": "import:appstore:14217181753",
       "author": "🥨ADS",
       "rating": 5,
       "version": "8.4.24",
@@ -952,7 +409,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14212862587",
+      "reviewId": "import:appstore:14212862587",
       "author": "Bobillena",
       "rating": 1,
       "version": "8.4.24",
@@ -963,7 +420,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14210920635",
+      "reviewId": "import:appstore:14210920635",
       "author": "kyacma",
       "rating": 1,
       "version": "8.4.24",
@@ -974,7 +431,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14209021980",
+      "reviewId": "import:appstore:14209021980",
       "author": "Jessrn2021",
       "rating": 5,
       "version": "8.4.23",
@@ -985,7 +442,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14204125134",
+      "reviewId": "import:appstore:14204125134",
       "author": "Tinazwrld143",
       "rating": 1,
       "version": "8.4.24",
@@ -996,7 +453,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14203283136",
+      "reviewId": "import:appstore:14203283136",
       "author": "DianaG0718",
       "rating": 5,
       "version": "8.4.24",
@@ -1007,7 +464,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14190183704",
+      "reviewId": "import:appstore:14190183704",
       "author": "ftmh atash",
       "rating": 5,
       "version": "8.4.23",
@@ -1018,7 +475,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14187519047",
+      "reviewId": "import:appstore:14187519047",
       "author": "Kendall WFW Review",
       "rating": 5,
       "version": "8.4.23",
@@ -1029,7 +486,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14185702009",
+      "reviewId": "import:appstore:14185702009",
       "author": "Sassy_syn",
       "rating": 4,
       "version": "8.4.23",
@@ -1040,7 +497,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14174937162",
+      "reviewId": "import:appstore:14174937162",
       "author": "Jude /Judith",
       "rating": 1,
       "version": "8.4.23",
@@ -1051,7 +508,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14174692818",
+      "reviewId": "import:appstore:14174692818",
       "author": "gioriadyu.dire",
       "rating": 5,
       "version": "8.4.21",
@@ -1062,7 +519,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14174457575",
+      "reviewId": "import:appstore:14174457575",
       "author": "Karley V.",
       "rating": 5,
       "version": "8.4.21",
@@ -1073,7 +530,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14167037105",
+      "reviewId": "import:appstore:14167037105",
       "author": "Yes yes no no no",
       "rating": 5,
       "version": "8.4.22",
@@ -1084,7 +541,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14166078145",
+      "reviewId": "import:appstore:14166078145",
       "author": "Akslug",
       "rating": 1,
       "version": "8.4.21",
@@ -1095,7 +552,7 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14165948645",
+      "reviewId": "import:appstore:14165948645",
       "author": "Yuri GHP",
       "rating": 1,
       "version": "8.4.21",
@@ -1106,7 +563,559 @@
       "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
     },
     {
-      "reviewId": "appstore:14163546305",
+      "reviewId": "import:appstore:14163546305",
+      "author": "Brendaaaa :)",
+      "rating": 5,
+      "version": "8.4.21",
+      "title": "Great app!",
+      "body": "I started using this app when I was in the Marines and am now using it postpartum! I still love it! I have purchased the membership a couple times with breaks in between. So I like how convenient it is to be able to take a break. No match for an expensive gym membership. I prefer this for its simplicity and motivational content. I can work around my babies naps now that I’m almost a year postpartum. I’m also easing my body back into movement by doing the postpartum recovery plan! There’s so many options. And I have a bad back and knee problem, along with shoulder issues too. Just need to listen to your body. Check it out!!",
+      "date": "2026-06-09T20:29:24.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    }
+  ],
+  "cleanedReviews": [
+    {
+      "reviewId": "import:appstore:14308859067",
+      "author": "kittywon1009",
+      "rating": 5,
+      "version": "8.4.27",
+      "title": "Download right now",
+      "body": "Love it",
+      "date": "2026-07-16T04:55:57.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14307471563",
+      "author": "SugarLux",
+      "rating": 5,
+      "version": "8.4.26",
+      "title": "Love This App",
+      "body": "Finally I’m motivated!!! Daily!!!",
+      "date": "2026-07-15T20:00:05.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14306466803",
+      "author": "Lyssarosanna",
+      "rating": 2,
+      "version": "8.4.27",
+      "title": "No longer free????",
+      "body": "I’ve been using and loving this app for years. Now after recent update, it won’t let me do anything without a subscription. Still claims that you can use for free, so please fix this!!! Tried to contact and it said my email couldn’t be sent. Hoping they read these??",
+      "date": "2026-07-15T14:52:38.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14303029084",
+      "author": "Mallorykras",
+      "rating": 3,
+      "version": "8.4.27",
+      "title": "Paying",
+      "body": "I’m not paying to workout that is stupid",
+      "date": "2026-07-14T17:55:53.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14297707993",
+      "author": "K3kio",
+      "rating": 1,
+      "version": "8.4.26",
+      "title": "Poor handling of informing people of their subscription and where to find out information about it",
+      "body": "Hi,\n\nI subscribed to what I thought was a year plan for 39.99 and a 6 day trial. It did not let me know before the trail was over so I couldn’t cancel it. I was going to keep it but then discovered that it was 39.99 per month not 39.99 for the entire year. This was very misleading. When I tried to go into your app to see my subscription detail I could not find it any where. \n\nI would like a refund of the money that was taken out of my account. And I have already cancelled my subscription",
+      "date": "2026-07-13T11:29:12.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14297668170",
+      "author": "JenBro27",
+      "rating": 5,
+      "version": "8.4.26",
+      "title": "Perfect for in your 50’s",
+      "body": "This is a great workout especially for women in their 50’s .",
+      "date": "2026-07-13T11:15:19.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14291852699",
+      "author": "No customer supporttt",
+      "rating": 1,
+      "version": "8.4.26",
+      "title": "I cannot log into app",
+      "body": "I paid for a year membership and I cannot log into the account because it says it does not exist. I’ve tried to message the company and it says my message seems like spam and my inquiry won’t be submitted. I’ve tried multiple ways to submit to bypass this with no luck. There is no way to contact them otherwise and now I have 8 months that’s I paid for left that I do not have access to and all I want is to be able to access the app. So now what...",
+      "date": "2026-07-11T22:45:23.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14290422468",
+      "author": "NannaAy",
+      "rating": 5,
+      "version": "8.4.26",
+      "title": "Full Body Slim",
+      "body": "Great App",
+      "date": "2026-07-11T14:48:09.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14286721683",
+      "author": "pinkbarbwire",
+      "rating": 1,
+      "version": "8.4.26",
+      "title": "capitalism ruined it",
+      "body": "i used this app back in 2023 to lose weight i downloaded it back in 2026 EVERYTHING requires money , everything is behind a paywall.. why make a app free if you’re gonna do mini in-app purchases for everything.",
+      "date": "2026-07-10T16:19:28.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14280991777",
+      "author": "67 ff",
+      "rating": 3,
+      "version": "8.4.26",
+      "title": "Crazy",
+      "body": "It really doesn’t work",
+      "date": "2026-07-09T07:04:50.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14279948531",
+      "author": "Kv223",
+      "rating": 1,
+      "version": "8.4.26",
+      "title": "Deleted after years of use",
+      "body": "I used to LOVE this app. It allowed me to access work outs on my own time, in my own way. It was free forever, then recently required 90sec ads to do workouts, which was fine. All of a sudden I couldn’t access anything without paying an outrageous price. Apparently for them, money is more important than helping all people now. Used to be great, now is not at all.",
+      "date": "2026-07-09T00:10:06.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14277925854",
+      "author": "Walet P.",
+      "rating": 1,
+      "version": "8.4.25",
+      "title": "The SHEIN ads are out of control",
+      "body": "While you’re working out, the app will close and the Shein website will open and this will happen multiple times without you prompting or touching your phone",
+      "date": "2026-07-08T12:59:25.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14276572019",
+      "author": "ahcj k",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "Great workouts",
+      "body": "I’m just starting and they have all types of exercises and all types of levels so u choose the one that’s best for you",
+      "date": "2026-07-08T04:01:24.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14276064361",
+      "author": "squishymallow",
+      "rating": 1,
+      "version": "8.4.26",
+      "title": "Free trial wasn’t free",
+      "body": "I wanted to try the free trial, I was told in app that there would be no charge until the end of the free trial and you guys immediately charged me! Now there is just a charge pending and I can’t pay for it. I’d like the trial to be cancelled so I don’t get charged the 39.99! I’m broke as hell and this is just ruining my experience. I used to use this app for free all the time and now suddenly I HAVE to pay or use a free trial? This is very disheartening. Please cancel my trial and cancel the payment so I don’t get charged. Thanks. Also wanted to just contact support for this but kept getting flagged as “spam” so yeah.",
+      "date": "2026-07-08T00:45:43.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14275682276",
+      "author": "Alex Symone",
+      "rating": 4,
+      "version": "8.4.26",
+      "title": "Updates",
+      "body": "I’ve had this app for over five years now and I’ve loved them, but hate how they kept going from completely free to charging for everything now. Really great app but not paying for it.",
+      "date": "2026-07-07T22:15:30.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14275420028",
+      "author": "For real yes",
+      "rating": 4,
+      "version": "8.4.26",
+      "title": "Cost",
+      "body": "I get it life is not easy you have to pay for stuff but really? Why does it have to cost money I want a workout im under 18 no job how do I pay? Still the question were understandable seemed like it was really gonna help",
+      "date": "2026-07-07T20:38:21.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14274175102",
+      "author": "MommyJ&K",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "Nice",
+      "body": "I love it",
+      "date": "2026-07-07T14:13:54.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14271423099",
+      "author": "Nova700",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "Very good!",
+      "body": "A very good app for motivation and everything, it’s fun to do for me at least, I love the warm ups and cool downs and demonstrations. Worth the money really.",
+      "date": "2026-07-06T20:45:22.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14270786563",
+      "author": "Sparkkles28",
+      "rating": 2,
+      "version": "8.4.25",
+      "title": "Started great, then locked up",
+      "body": "The app allows you to access almost everything at the start, and then begins to restrict. I’ve had the app for over a year now and I am unable to do anything at all. I cannot do saved workouts or any other plan that I used to be able to access after watching over a minute of ads.",
+      "date": "2026-07-06T17:20:45.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14264918620",
+      "author": "Meotdjsscsjdvddng",
+      "rating": 1,
+      "version": "8.4.25",
+      "title": "Idk",
+      "body": "It made me pay after the first day and u didn’t like it",
+      "date": "2026-07-05T06:49:12.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14260733949",
+      "author": "Be a  good   Eate",
+      "rating": 4,
+      "version": "8.4.25",
+      "title": "Maggie",
+      "body": "It's  ok",
+      "date": "2026-07-04T05:08:01.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14254614594",
+      "author": "Catica Botero",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "The best!!",
+      "body": "This app has everything you need to get in shape and be healthy. Very easy to follow good music and great workouts. Highly recommended.",
+      "date": "2026-07-02T17:27:16.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14251432995",
+      "author": "gsss123",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "Very good app",
+      "body": "I am really enjoying this app... lots of different options.",
+      "date": "2026-07-01T23:30:25.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14250373918",
+      "author": "knsyoung",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "Love this app!",
+      "body": "Finally found an app that fits my workout needs!",
+      "date": "2026-07-01T17:29:44.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14249980354",
+      "author": "Workout 53",
+      "rating": 3,
+      "version": "8.4.25",
+      "title": "Great app, downloads impossible",
+      "body": "This app and the workouts are great. Even with a paid subscription, you cannot download. No help or steps from online searches help.",
+      "date": "2026-07-01T15:39:13.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14246967026",
+      "author": "Workwork Wanda",
+      "rating": 3,
+      "version": "8.4.25",
+      "title": "Cannot access paid subscription",
+      "body": "I was logged out of the app recently and cannot log back in to access my workouts and benefits of my paid subscription",
+      "date": "2026-06-30T22:30:32.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14243194565",
+      "author": "Alexiana96",
+      "rating": 1,
+      "version": "8.4.25",
+      "title": "Nothing but paywalls",
+      "body": "Is there anything that is free on this app anymore?? Even workouts I had previously saved now ask you to pay. Ridiculous",
+      "date": "2026-06-30T01:47:03.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14241644246",
+      "author": "Lirovi",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "Great for beginners",
+      "body": "I’ve been off and on with the Sweat app but it’s a lot of dedication from the start. Workout for Women from home and gym it’s great for beginners and it’s not killer or time consuming. I can fit 20 min or less anytime in between my schedule. Works out aren’t out of this world and one can sustain it for beginners. Def recommend!",
+      "date": "2026-06-29T16:45:23.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14229833137",
+      "author": "🐯🪷",
+      "rating": 4,
+      "version": "8.4.25",
+      "title": "Good, but...",
+      "body": "I LOVE this app. Great workouts for all ages. But... I am on the free version and there are a lot of things that I can't do without paying. Still has good options for the free version but please allow the free version to make me able to do more things.",
+      "date": "2026-06-26T19:13:48.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14227812994",
+      "author": "Duchess2020",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "Thank you",
+      "body": "Im\nLiking the app so far thanks so Much!!!",
+      "date": "2026-06-26T08:50:46.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14225692756",
+      "author": ".:)…..",
+      "rating": 5,
+      "version": "8.4.25",
+      "title": "￼So great",
+      "body": "Short workouts perfect for anyday",
+      "date": "2026-06-25T18:51:31.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14222226181",
+      "author": "JessiRuff",
+      "rating": 1,
+      "version": "8.4.25",
+      "title": "Scam and expensive",
+      "body": "Cancelled my subscription and then received not one but two charges in the same day totaling almost $100!!! Don’t do it! Not worth it.",
+      "date": "2026-06-24T21:58:30.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14221168828",
+      "author": "sweet_milky",
+      "rating": 3,
+      "version": "8.4.25",
+      "title": "Subscriptions",
+      "body": "The is a good workout app but the only thing that i don’t like is that it said it was giving me a free subscription because it was my first time using this app, i get the subscription and its charged me 30 dollars idk if i did something wrong but warning, just stick to the free version and don’t be scammed like me 😭",
+      "date": "2026-06-24T16:06:59.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14220597773",
+      "author": "Dawn30000",
+      "rating": 5,
+      "version": "8.4.24",
+      "title": "The Best Workout App in the World",
+      "body": "Update, June 24, 2026 - I’ve been using this app for a while and I like it even more than when I started.  One of the rare and fantastic things about the workouts is that they are genuinely well thought out, really nicely put together.  It seems a person sat down and thought this through and put the exercises in the right order and the most beneficial exercises.  So, there are no surprises.  The workouts do what they say they will do.  Anyway, I do wish they’d put out some new PROGRAMS, though I’m sure at some point they will.   ———-         I am absolutely crazy about this app.  It has everything, almost (no tai chi, yet).  All types of exercises and yoga . . . Of various lengths.  I am on a 30 day dumbbell program right now.  The variety of exercises in that one program is amazing.  I’ve never seen some of those moves.  Also, doing a 7-minute workout in the morning; love those unique moves, too.  Basically, you get this and you don’t need anything else.  I downloaded dozens of workout apps and this is the one who stood out way, way above the others; nothing even compares. Totally love it!",
+      "date": "2026-06-24T13:22:35.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14217181753",
+      "author": "🥨ADS",
+      "rating": 5,
+      "version": "8.4.24",
+      "title": "Good but why subscription??!!😭",
+      "body": "The app is good! I had it once before but I stopped using it then I started using again then bam u have to get a subscription on the 4th day. I don’t know why but I just hope it won’t happen again. Anyway besides that the app is pretty good. Though I do suggest getting younger ages below 18 because some girls who want to change and get a bit healthier in 6th grade or older can be a better version of themselves.",
+      "date": "2026-06-23T15:49:01.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14212862587",
+      "author": "Bobillena",
+      "rating": 1,
+      "version": "8.4.24",
+      "title": "Subscription",
+      "body": "Cancelled subscription and still got charged for it. No spot in app to manage no place on website either. Went to contact support and every time I hit submit it would say the request couldn’t be submitted because it’s spam. Don’t get app it not free it will make you sign up for a subscription and not let you cancel it.",
+      "date": "2026-06-22T13:28:51.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14210920635",
+      "author": "kyacma",
+      "rating": 1,
+      "version": "8.4.24",
+      "title": "Free Version So Frustrating",
+      "body": "I do not care if I have to watch ads but what I do care about is if I get a pop up screen with no continuation option only advertising the paid version. The workout is available with ads yet the interface traps you with their predatory ads.",
+      "date": "2026-06-21T23:55:36.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14209021980",
+      "author": "Jessrn2021",
+      "rating": 5,
+      "version": "8.4.23",
+      "title": "Great app",
+      "body": "Love the variety of the workouts and being able to choose different programs",
+      "date": "2026-06-21T13:10:42.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14204125134",
+      "author": "Tinazwrld143",
+      "rating": 1,
+      "version": "8.4.24",
+      "title": "Free trial SCAM",
+      "body": "I downloaded this app yesterday and I wanted to try the 1-week free trial, but once I used the Apple Pay feature to subscribe to the free trial I was charged $29.99!? Dealing with my bank now to get my money back but it literally said I would not get charged until a week after.",
+      "date": "2026-06-20T06:19:22.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14203283136",
+      "author": "DianaG0718",
+      "rating": 5,
+      "version": "8.4.24",
+      "title": "My #1.",
+      "body": "Life changing. <3",
+      "date": "2026-06-20T00:38:51.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14190183704",
+      "author": "ftmh atash",
+      "rating": 5,
+      "version": "8.4.23",
+      "title": "My opinio",
+      "body": "It’s perfect",
+      "date": "2026-06-16T16:55:44.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14187519047",
+      "author": "Kendall WFW Review",
+      "rating": 5,
+      "version": "8.4.23",
+      "title": "Kendall Serage WFW Review",
+      "body": "This workout app is probably the best option out there! It gives me so much motivation and excitement to get up and do the workouts in the morning. The best thing about it is that you can pick the type of workouts you want to focus on, whether it’s pilates, wall pilates, fitness, postpartum workouts, and more! Truly the best option.🫶🏻",
+      "date": "2026-06-15T23:48:35.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14185702009",
+      "author": "Sassy_syn",
+      "rating": 4,
+      "version": "8.4.23",
+      "title": "Syn",
+      "body": "I had a trouble with a few things but I really love this app and I definitely feel like I wanna do more!",
+      "date": "2026-06-15T13:53:29.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14174937162",
+      "author": "Jude /Judith",
+      "rating": 1,
+      "version": "8.4.23",
+      "title": "Stupid",
+      "body": "It let me start my training on the \"free app\" but the second day it was making me have to pay to continue so I don't recommend getting it unless u have the money to waste on it if u do it's pretty great",
+      "date": "2026-06-12T18:44:17.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14174692818",
+      "author": "gioriadyu.dire",
+      "rating": 5,
+      "version": "8.4.21",
+      "title": "Workout at home",
+      "body": "Amazing",
+      "date": "2026-06-12T17:26:30.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14174457575",
+      "author": "Karley V.",
+      "rating": 5,
+      "version": "8.4.21",
+      "title": "Easy to follow along",
+      "body": "Love the easy every day consistency. The daily quotes help me with my mental health and keep me motivated.",
+      "date": "2026-06-12T16:16:02.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14167037105",
+      "author": "Yes yes no no no",
+      "rating": 5,
+      "version": "8.4.22",
+      "title": "I’m giving it five stars so you can see it",
+      "body": "It’s OK for the first day, but as soon as you hit the second day, it fires in your face, a bunch of different ads to get their premium, which you have to pay for and you can’t get to the without paying",
+      "date": "2026-06-10T18:25:33.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14166078145",
+      "author": "Akslug",
+      "rating": 1,
+      "version": "8.4.21",
+      "title": "🧐🧐🧐🧐🧐🧐",
+      "body": "You told me a free trial for a week and the charged me $19.99 right away. What can I do?!",
+      "date": "2026-06-10T13:35:45.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14165948645",
+      "author": "Yuri GHP",
+      "rating": 1,
+      "version": "8.4.21",
+      "title": "They say is free but they charge you",
+      "body": "They offer a free week then when you accept they charge you. Also doesn’t let you use the free part of the app anymore. Very disappointed I used to love this app",
+      "date": "2026-06-10T12:56:48.000Z",
+      "territory": "US",
+      "sourceUrl": "https://itunes.apple.com/us/review?id=839285684&type=Purple%20Software"
+    },
+    {
+      "reviewId": "import:appstore:14163546305",
       "author": "Brendaaaa :)",
       "rating": 5,
       "version": "8.4.21",
@@ -1167,180 +1176,214 @@
     "themes": [
       {
         "id": "THM-001",
-        "label": "Subscription Transparency and Billing Issues",
-        "summary": "Users report misleading free trial claims, immediate unauthorized charges, and difficulty managing or cancelling subscriptions.",
+        "label": "订阅透明度与计费争议",
+        "summary": "用户普遍反映免费试用存在误导性扣费，且订阅管理入口难以寻找，取消订阅后仍被扣费，客服渠道反馈受阻。",
         "reviewIds": [
-          "appstore:14297707993",
-          "appstore:14291852699",
-          "appstore:14276064361",
-          "appstore:14222226181",
-          "appstore:14221168828",
-          "appstore:14212862587",
-          "appstore:14204125134",
-          "appstore:14166078145",
-          "appstore:14165948645"
+          "import:appstore:14297707993",
+          "import:appstore:14291852699",
+          "import:appstore:14276064361",
+          "import:appstore:14222226181",
+          "import:appstore:14221168828",
+          "import:appstore:14212862587",
+          "import:appstore:14204125134",
+          "import:appstore:14166078145",
+          "import:appstore:14165948645"
         ]
       },
       {
         "id": "THM-002",
-        "label": "Degradation of Free Access",
-        "summary": "Long-term users express frustration over the transition from a free-to-use model to aggressive paywalls and intrusive advertising.",
+        "label": "锻炼可用性与付费墙限制",
+        "summary": "长期用户对应用从完全免费转向强制付费模式感到不满，认为免费版功能被过度限制，且部分广告体验极差。",
         "reviewIds": [
-          "appstore:14306466803",
-          "appstore:14286721683",
-          "appstore:14279948531",
-          "appstore:14275682276",
-          "appstore:14270786563",
-          "appstore:14243194565",
-          "appstore:14210920635",
-          "appstore:14174937162",
-          "appstore:14167037105"
+          "import:appstore:14306466803",
+          "import:appstore:14303029084",
+          "import:appstore:14286721683",
+          "import:appstore:14279948531",
+          "import:appstore:14277925854",
+          "import:appstore:14275682276",
+          "import:appstore:14270786563",
+          "import:appstore:14243194565",
+          "import:appstore:14210920635",
+          "import:appstore:14174937162",
+          "import:appstore:14167037105"
         ]
       }
     ],
     "findings": [
       {
         "id": "FND-001",
-        "title": "Misleading Free Trial and Billing Transparency",
-        "statement": "Users frequently report being charged immediately upon signing up for a 'free trial', suggesting a failure in the payment flow or communication of terms.",
+        "title": "订阅扣费机制存在误导风险",
+        "statement": "用户在尝试免费试用时被立即扣费，且缺乏明确的取消订阅入口，导致用户产生被欺诈感。",
         "evidenceReviewIds": [
-          "appstore:14297707993",
-          "appstore:14276064361",
-          "appstore:14204125134",
-          "appstore:14166078145",
-          "appstore:14165948645"
-        ],
-        "contradictoryReviewIds": [],
-        "supportCount": 5,
-        "confidence": "high",
-        "uncertainty": "The exact technical cause of the immediate charge (e.g., user error vs. system bug) is unknown."
-      },
-      {
-        "id": "FND-002",
-        "title": "Inaccessible Support Channels",
-        "statement": "Users attempting to resolve billing or account access issues are blocked by automated systems flagging their inquiries as 'spam'.",
-        "evidenceReviewIds": [
-          "appstore:14306466803",
-          "appstore:14291852699",
-          "appstore:14276064361",
-          "appstore:14212862587"
+          "import:appstore:14276064361",
+          "import:appstore:14204125134",
+          "import:appstore:14166078145",
+          "import:appstore:14165948645"
         ],
         "contradictoryReviewIds": [],
         "supportCount": 4,
         "confidence": "high",
-        "uncertainty": "The criteria for the 'spam' filter are not transparent."
+        "uncertainty": "无"
+      },
+      {
+        "id": "FND-002",
+        "title": "免费版功能可用性大幅下降",
+        "statement": "应用近期更新后，原本免费的锻炼内容被大量锁定，强制要求付费，导致长期用户流失。",
+        "evidenceReviewIds": [
+          "import:appstore:14306466803",
+          "import:appstore:14286721683",
+          "import:appstore:14279948531",
+          "import:appstore:14270786563",
+          "import:appstore:14243194565"
+        ],
+        "contradictoryReviewIds": [],
+        "supportCount": 5,
+        "confidence": "high",
+        "uncertainty": "无"
+      },
+      {
+        "id": "FND-003",
+        "title": "客服反馈渠道失效",
+        "statement": "用户尝试通过应用内反馈问题时，系统提示“垃圾信息”导致无法提交，缺乏有效的售后支持。",
+        "evidenceReviewIds": [
+          "import:appstore:14306466803",
+          "import:appstore:14291852699",
+          "import:appstore:14276064361",
+          "import:appstore:14212862587"
+        ],
+        "contradictoryReviewIds": [],
+        "supportCount": 4,
+        "confidence": "high",
+        "uncertainty": "无"
       }
     ],
     "requirements": [
       {
         "id": "REQ-001",
-        "title": "Transparent Subscription Disclosure",
-        "description": "Clearly display trial terms and recurring billing amounts before payment confirmation.",
+        "title": "优化订阅与试用透明度",
+        "description": "在试用开始前明确展示扣费规则，并提供清晰的订阅管理入口。",
+        "userProblem": "用户在试用期内被误扣费且找不到取消入口。",
+        "analysis": "用户对扣费时间点和金额存在严重误解，且缺乏自助管理能力。",
+        "solution": "在订阅页面增加显著的扣费条款说明，并在设置中增加“订阅管理”快捷入口，跳转至系统订阅设置页面。",
+        "inScope": [
+          "增加订阅条款弹窗",
+          "优化订阅管理入口"
+        ],
+        "outOfScope": [
+          "修改后端计费逻辑",
+          "自动退款系统"
+        ],
         "priority": "P0",
         "release": "v8.5.0",
         "findingIds": [
           "FND-001"
         ],
         "reviewIds": [
-          "appstore:14297707993",
-          "appstore:14276064361",
-          "appstore:14204125134",
-          "appstore:14166078145",
-          "appstore:14165948645"
+          "import:appstore:14276064361",
+          "import:appstore:14204125134",
+          "import:appstore:14166078145",
+          "import:appstore:14165948645"
         ],
         "acceptanceCriteria": [
-          "User must explicitly confirm trial terms",
-          "Billing cycle must be clearly stated"
+          "用户在点击试用前必须看到明确的扣费日期和金额",
+          "设置页面必须包含跳转至系统订阅管理页面的按钮"
         ]
       },
       {
         "id": "REQ-002",
-        "title": "Support Accessibility",
-        "description": "Ensure legitimate support requests are not blocked by spam filters.",
+        "title": "修复反馈渠道垃圾邮件误判",
+        "description": "调整反馈表单的验证逻辑，确保用户能正常提交售后请求。",
+        "userProblem": "用户无法通过应用内渠道联系客服，导致问题无法解决。",
+        "analysis": "现有的垃圾邮件过滤机制过于严格，导致正常用户反馈被拦截。",
+        "solution": "放宽反馈表单的频率限制，增加人工审核队列，确保用户反馈能被接收。",
+        "inScope": [
+          "调整反馈接口验证逻辑"
+        ],
+        "outOfScope": [
+          "建立实时在线客服系统"
+        ],
         "priority": "P0",
         "release": "v8.5.0",
         "findingIds": [
-          "FND-002"
+          "FND-003"
         ],
         "reviewIds": [
-          "appstore:14306466803",
-          "appstore:14291852699",
-          "appstore:14276064361",
-          "appstore:14212862587"
+          "import:appstore:14306466803",
+          "import:appstore:14291852699",
+          "import:appstore:14276064361",
+          "import:appstore:14212862587"
         ],
         "acceptanceCriteria": [
-          "Support form must accept valid user inquiries",
-          "Implement a secondary verification for flagged messages"
+          "用户反馈提交成功率达到99%以上",
+          "不再出现误报垃圾邮件的提示"
         ]
       }
     ],
     "prd": {
-      "title": "Subscription and Support Transparency Initiative",
-      "problem": "Users are experiencing financial friction due to unclear subscription terms and are unable to resolve these issues due to broken support channels.",
+      "title": "订阅体验与售后支持优化计划",
+      "problem": "用户对订阅扣费机制感到困惑，且在遇到问题时无法通过官方渠道获得支持，导致用户信任度下降。",
       "goals": [
-        "Improve billing transparency",
-        "Restore trust in support channels",
-        "Reduce churn caused by payment confusion"
+        "提升订阅流程的透明度",
+        "确保用户反馈渠道畅通",
+        "降低因订阅误解导致的投诉率"
       ],
       "nonGoals": [
-        "Changing the core pricing strategy",
-        "Removing all paywalls"
+        "改变现有的付费墙策略",
+        "提供免费版功能扩展"
       ],
       "risks": [
-        "Continued negative sentiment if billing remains opaque",
-        "Increased support ticket volume"
+        "用户对付费墙的抵触情绪可能持续存在",
+        "反馈渠道放开后可能面临大量垃圾信息压力"
       ],
       "openQuestions": [
-        "What is the specific logic triggering the spam filter?",
-        "Are there technical limitations in the current payment gateway integration?"
+        "是否需要为长期老用户提供特殊的过渡方案？",
+        "如何平衡广告体验与付费转化？"
       ]
     },
     "testCases": [
       {
         "id": "TC-001",
-        "title": "Verify Trial Terms Display",
+        "title": "验证订阅条款展示",
         "type": "positive",
         "requirementIds": [
           "REQ-001"
         ],
         "reviewIds": [
-          "appstore:14297707993",
-          "appstore:14276064361",
-          "appstore:14204125134",
-          "appstore:14166078145",
-          "appstore:14165948645"
+          "import:appstore:14276064361",
+          "import:appstore:14204125134",
+          "import:appstore:14166078145",
+          "import:appstore:14165948645"
         ],
         "preconditions": [
-          "User is on the subscription landing page"
+          "用户处于未订阅状态"
         ],
         "steps": [
-          "Navigate to the trial sign-up screen",
-          "Observe the text regarding trial duration and post-trial charges"
+          "进入订阅页面",
+          "观察试用按钮下方是否有明确的扣费说明"
         ],
-        "expectedResult": "Terms are clearly visible and match the actual billing cycle."
+        "expectedResult": "明确显示试用结束后的扣费日期和金额"
       },
       {
         "id": "TC-002",
-        "title": "Verify Support Form Submission",
+        "title": "验证反馈提交功能",
         "type": "positive",
         "requirementIds": [
           "REQ-002"
         ],
         "reviewIds": [
-          "appstore:14306466803",
-          "appstore:14291852699",
-          "appstore:14276064361",
-          "appstore:14212862587"
+          "import:appstore:14306466803",
+          "import:appstore:14291852699",
+          "import:appstore:14276064361",
+          "import:appstore:14212862587"
         ],
         "preconditions": [
-          "User is logged in or has a valid account"
+          "用户登录状态"
         ],
         "steps": [
-          "Navigate to support",
-          "Submit a standard inquiry",
-          "Verify submission success"
+          "进入设置-帮助与反馈",
+          "填写反馈内容并提交"
         ],
-        "expectedResult": "Inquiry is successfully sent without being flagged as spam."
+        "expectedResult": "系统提示提交成功，未出现垃圾邮件拦截提示"
       }
     ]
   },
@@ -1351,7 +1394,7 @@
     "baseUrl": "https://bboluo.com/v1",
     "structuredOutput": "json_schema",
     "status": "completed",
-    "message": "结构化模型输出已通过确定性证据与链接校验。"
+    "message": "模型分析已完成，并通过确定性证据与关联校验。"
   },
   "validation": {
     "passed": true,
@@ -1364,12 +1407,12 @@
       {
         "name": "发现证据完整性",
         "status": "passed",
-        "detail": "2 项发现保留了有效评论证据。"
+        "detail": "3 项发现保留了有效评论证据。"
       },
       {
-        "name": "需求可追溯性",
+        "name": "需求关联完整性",
         "status": "passed",
-        "detail": "2 项需求链接到有效发现。"
+        "detail": "2 项需求已关联到有效发现和评论。"
       },
       {
         "name": "矛盾证据识别",
@@ -1379,7 +1422,7 @@
       {
         "name": "不确定性声明",
         "status": "passed",
-        "detail": "2/2 项发现包含不确定性说明。"
+        "detail": "3/3 项发现包含不确定性说明。"
       },
       {
         "name": "测试覆盖率",
@@ -1404,13 +1447,13 @@
         "id": "REV-003",
         "action": "retained",
         "artifact": "run",
-        "detail": "没有发现需要因证据链断裂而删除的交付物。"
+        "detail": "没有发现因证据关联断裂而需要删除的交付物。"
       },
       {
         "id": "REV-004",
         "action": "retained",
         "artifact": "test",
-        "detail": "需求与测试链接有效；评论来源已从验证后的上游证据重新推导。"
+        "detail": "需求与测试关联有效，评论来源已从验证后的上游证据重新推导。"
       }
     ]
   },
@@ -1435,13 +1478,13 @@
     },
     {
       "id": "model",
-      "label": "语义分析",
+      "label": "动态语义分析",
       "status": "completed",
-      "detail": "结构化模型输出已通过确定性证据与链接校验。"
+      "detail": "模型分析已完成，并通过确定性证据与关联校验。"
     },
     {
       "id": "validate",
-      "label": "可追溯验证",
+      "label": "关联验证",
       "status": "completed",
       "detail": "6 项校验完成。"
     },
@@ -1449,13 +1492,13 @@
       "id": "duration",
       "label": "运行完成",
       "status": "completed",
-      "detail": "7998 ms"
+      "detail": "9314 ms"
     }
   ],
   "_cache": {
     "kind": "sample_cache",
-    "notice": "Cached sample from a real run. It is for offline review only and does not replace live processing of unseen inputs.",
-    "createdAt": "2026-07-18T03:51:01.571Z",
+    "notice": "Cached sample regenerated from previously collected real Apple US reviews. The report generation did not make a new App Store request.",
+    "createdAt": "2026-07-18T04:51:24.735Z",
     "source": "Apple US customer review RSS",
     "provider": "chatbox",
     "model": "[L]gemini-3.5-flash",
