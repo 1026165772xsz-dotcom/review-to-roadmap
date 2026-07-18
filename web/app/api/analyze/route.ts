@@ -68,10 +68,6 @@ export async function POST(request: Request) {
       importedReviews?: unknown[];
       datasetName?: string;
       resolvedAppId?: string;
-      browserCollectedReviews?: unknown[];
-      browserCollection?: { pages?: number; partial?: boolean };
-      browserAppName?: string;
-      browserCollectionError?: string;
     };
     const goal = String(input.goal || "").trim();
     if (goal.length < 8) {
@@ -104,7 +100,7 @@ export async function POST(request: Request) {
     let rawReviews: Review[] = [];
     let completedPages = 0;
     let partial = false;
-    let sourceKind: RunResult["source"]["kind"] = "app_store_rss";
+    let sourceKind: "app_store_rss" | "import" = "app_store_rss";
     let storefront: Storefront = "us";
 
     if (Array.isArray(input.importedReviews) && input.importedReviews.length > 0) {
@@ -157,52 +153,18 @@ export async function POST(request: Request) {
         throw new Error("未能确定具体应用 ID。");
       }
 
-      const browserReviews = Array.isArray(input.browserCollectedReviews)
-        ? input.browserCollectedReviews
-        : [];
-      let resolvedName: string | null = null;
-      if (browserReviews.length) {
-        sourceKind = "app_store_browser";
-        rawReviews = normalizeImportedReviews(browserReviews, storefront).map(
-          (review) => ({
-            ...review,
-            reviewId: review.reviewId.replace(/^import:/, ""),
-          }),
-        );
-        completedPages = Math.min(
-          Math.max(Math.floor(Number(input.browserCollection?.pages) || 1), 1),
-          pageCap,
-        );
-        partial = Boolean(input.browserCollection?.partial);
-        resolvedName = String(input.browserAppName || "").trim() || null;
-        warnings.push(
-          "评论由当前浏览器直接从 Apple RSS 收集后提交给分析服务；这是为避免云端网络出口被 Apple 拒绝而启用的真实数据通道。",
-        );
-      } else {
-        try {
-          const collected = await collectStorefrontReviews(appId, storefront, {
-            reviewLimit,
-            dateFrom,
-            dateTo,
-            maxPages: pageCap,
-          });
-          rawReviews = collected.reviews;
-          completedPages = collected.completedPages;
-          partial = collected.partial;
-        } catch (cause) {
-          const serverMessage =
-            cause instanceof Error ? cause.message : "云端 Apple 收集失败。";
-          const browserMessage = String(input.browserCollectionError || "")
-            .replace(/\s+/g, " ")
-            .slice(0, 180);
-          throw new Error(
-            browserMessage
-              ? `${serverMessage} 浏览器直连也未成功：${browserMessage}`
-              : serverMessage,
-          );
-        }
-        resolvedName = appName ? appName : await lookupAppName(appId, storefront);
-      }
+      const [collected, resolvedName] = await Promise.all([
+        collectStorefrontReviews(appId, storefront, {
+          reviewLimit,
+          dateFrom,
+          dateTo,
+          maxPages: pageCap,
+        }),
+        appName ? Promise.resolve(appName) : lookupAppName(appId, storefront),
+      ]);
+      rawReviews = collected.reviews;
+      completedPages = collected.completedPages;
+      partial = collected.partial;
       appName = appName || resolvedName || "应用名称未获取";
       if (!resolvedName) {
         warnings.push("未能读取应用名称，报告保留 App ID 作为来源元数据。");
@@ -227,7 +189,7 @@ export async function POST(request: Request) {
       );
     }
     if (
-      sourceKind !== "import" &&
+      sourceKind === "app_store_rss" &&
       completedPages === pageCap &&
       cleanedReviews.length < reviewLimit
     ) {
@@ -236,7 +198,7 @@ export async function POST(request: Request) {
 
     if (cleanedReviews.length < 3) {
       const regionalHint =
-        storefront === "cn" && sourceKind !== "import"
+        storefront === "cn" && sourceKind === "app_store_rss"
           ? "当前网络路径下 Apple 中国区 RSS 可能未返回评论；可稍后重试，或导入来源明确的中国区 JSON/CSV 数据。"
           : "请调整日期范围、更换应用，或导入来源明确的 JSON/CSV 数据。";
       return NextResponse.json(
@@ -349,10 +311,7 @@ export async function POST(request: Request) {
           id: "collect",
           label: "评论收集",
           status: partial ? "warning" : "completed",
-          detail:
-            sourceKind === "app_store_browser"
-              ? `${rawReviews.length} 条原始评论；浏览器直连 Apple，完成 ${completedPages} 页。`
-              : `${rawReviews.length} 条原始评论；完成 ${completedPages} 页。`,
+          detail: `${rawReviews.length} 条原始评论；完成 ${completedPages} 页。`,
         },
         {
           id: "clean",
