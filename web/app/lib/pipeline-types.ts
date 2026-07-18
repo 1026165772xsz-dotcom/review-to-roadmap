@@ -1,0 +1,115 @@
+export type Review = {
+  reviewId: string;
+  author: string;
+  rating: number;
+  version: string;
+  title: string;
+  body: string;
+  date: string;
+  territory: string;
+  sourceUrl: string;
+};
+
+export type Theme = {
+  id: string;
+  label: string;
+  summary: string;
+  reviewIds: string[];
+};
+
+export type Finding = {
+  id: string;
+  title: string;
+  statement: string;
+  evidenceReviewIds: string[];
+  contradictoryReviewIds: string[];
+  supportCount: number;
+  confidence: "low" | "medium" | "high";
+  uncertainty: string;
+};
+
+export type Requirement = {
+  id: string;
+  title: string;
+  description: string;
+  priority: "P0" | "P1" | "P2";
+  release: string;
+  findingIds: string[];
+  reviewIds: string[];
+  acceptanceCriteria: string[];
+};
+
+export type TestCase = {
+  id: string;
+  title: string;
+  type: "positive" | "negative" | "boundary" | "failure" | "accessibility" | "analytics";
+  requirementIds: string[];
+  reviewIds: string[];
+  preconditions: string[];
+  steps: string[];
+  expectedResult: string;
+};
+
+export type AnalysisArtifacts = {
+  themes: Theme[];
+  findings: Finding[];
+  requirements: Requirement[];
+  prd: {
+    title: string;
+    problem: string;
+    goals: string[];
+    nonGoals: string[];
+    risks: string[];
+    openQuestions: string[];
+  };
+  testCases: TestCase[];
+};
+
+export type RunResult = {
+  runId: string;
+  source: {
+    kind: "app_store_rss" | "import";
+    appId: string | null;
+    storefront: "us";
+    collectedAt: string;
+    requestedPages: number;
+    completedPages: number;
+    partial: boolean;
+  };
+  scope: {
+    goal: string;
+    warnings: string[];
+  };
+  rawReviews: Review[];
+  cleanedReviews: Review[];
+  duplicateReviewIds: string[];
+  stats: {
+    total: number;
+    averageRating: number;
+    ratingDistribution: Record<string, number>;
+    versions: Array<{ version: string; count: number }>;
+    dateRange: { from: string | null; to: string | null };
+  };
+  artifacts: AnalysisArtifacts | null;
+  model: {
+    provider: "openai";
+    model: string;
+    status: "completed" | "unavailable" | "failed";
+    message: string;
+  };
+  validation: {
+    passed: boolean;
+    checks: Array<{
+      name: string;
+      status: "passed" | "failed" | "warning";
+      detail: string;
+    }>;
+  };
+  stages: Array<{
+    id: string;
+    label: string;
+    status: "completed" | "warning" | "failed";
+    detail: string;
+  }>;
+};
+
