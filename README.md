@@ -46,6 +46,13 @@ https://itunes.apple.com/{storefront}/rss/customerreviews/page={page}/id={appId}
 日期范围过滤和 500 条硬上限。公共 RSS 可能出现区域不可用、历史深度有限或临时失败，
 界面会如实显示限制并允许改用 JSON/CSV 导入。
 
+在线部署环境可能被 Apple 拒绝访问该旧 RSS 域名。网页因此会优先让用户当前浏览器
+直接请求同一个允许跨域访问的 Apple RSS JSON Feed，再把原始评论提交给本站服务端
+完成清洗、模型分析和关联校验；报告会把这种运行标记为“Apple RSS（浏览器直连）”。
+该通道不读取或传输浏览器账号、Cookie 或 API Key，并继续保留服务端采集和
+JSON/CSV 导入作为故障处理路径。如果用户所在网络也无法访问 Apple，系统会明确返回
+收集错误，不会生成或补造评论。
+
 Apple 官方 App Store Connect Customer Reviews API 需要授权，适用于 API 用户
 拥有的应用，因此不是本项目分析第三方示例应用的默认数据源。详细决策见
 [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)。
