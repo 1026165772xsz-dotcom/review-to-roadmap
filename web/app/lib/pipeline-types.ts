@@ -84,7 +84,7 @@ export type AnalysisArtifacts = {
 export type RunResult = {
   runId: string;
   source: {
-    kind: "app_store_rss" | "import";
+    kind: "app_store_rss" | "app_store_browser" | "import";
     appId: string | null;
     appName: string;
     storefront: Storefront;

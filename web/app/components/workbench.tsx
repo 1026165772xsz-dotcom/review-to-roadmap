@@ -117,6 +117,134 @@ function parseCsv(text: string): Array<Record<string, string>> {
   );
 }
 
+type AppleLabel =
+  | { label?: unknown }
+  | string
+  | number
+  | null
+  | undefined;
+
+function appleLabel(value: AppleLabel): string {
+  if (value && typeof value === "object" && "label" in value) {
+    return String(value.label ?? "").trim();
+  }
+  return String(value ?? "").trim();
+}
+
+async function collectReviewsInBrowser(
+  appUrl: string,
+  resolvedAppId: string | undefined,
+  reviewLimit: number,
+  dateFrom: string,
+  dateTo: string,
+): Promise<{
+  reviews: Review[];
+  pages: number;
+  partial: boolean;
+  appName: string;
+}> {
+  const parsed = new URL(appUrl);
+  const storefront = parsed.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+  if (storefront !== "us" && storefront !== "cn") {
+    throw new Error("链接中的 App Store 区域无法识别。");
+  }
+  const appId =
+    resolvedAppId || parsed.pathname.match(/\/id(\d+)(?:\/|$)/)?.[1];
+  if (!appId) {
+    throw new Error("搜索链接需要先选择具体应用。");
+  }
+
+  const reviews: Review[] = [];
+  const fromTime = Date.parse(`${dateFrom}T00:00:00.000Z`);
+  const toTime = Date.parse(`${dateTo}T23:59:59.999Z`);
+  let pages = 0;
+  let partial = false;
+
+  for (let page = 1; page <= 10; page += 1) {
+    const response = await fetch(
+      `https://itunes.apple.com/${storefront}/rss/customerreviews/page=${page}/` +
+        `id=${appId}/sortby=mostrecent/json`,
+      { signal: AbortSignal.timeout(20_000) },
+    );
+    if (!response.ok) {
+      if (!reviews.length) {
+        throw new Error(`Apple RSS 返回 HTTP ${response.status}。`);
+      }
+      partial = true;
+      break;
+    }
+
+    const payload = (await response.json()) as {
+      feed?: { entry?: unknown };
+    };
+    const entries = Array.isArray(payload.feed?.entry)
+      ? (payload.feed.entry as Array<Record<string, unknown>>)
+      : [];
+    const pageReviews = entries
+      .map((entry): Review | null => {
+        const reviewId = appleLabel(entry.id as AppleLabel);
+        const rating = Number(appleLabel(entry["im:rating"] as AppleLabel));
+        if (
+          !reviewId ||
+          !Number.isInteger(rating) ||
+          rating < 1 ||
+          rating > 5
+        ) {
+          return null;
+        }
+        const author = entry.author as { name?: AppleLabel } | undefined;
+        return {
+          reviewId: `appstore:${reviewId}`,
+          author: appleLabel(author?.name) || "Anonymous",
+          rating,
+          version:
+            appleLabel(entry["im:version"] as AppleLabel) || "unknown",
+          title: appleLabel(entry.title as AppleLabel),
+          body: appleLabel(entry.content as AppleLabel),
+          date: appleLabel(entry.updated as AppleLabel),
+          territory: storefront.toUpperCase(),
+          sourceUrl:
+            `https://itunes.apple.com/${storefront}/review?id=${appId}` +
+            "&type=Purple%20Software",
+        };
+      })
+      .filter((review): review is Review => Boolean(review));
+
+    if (!pageReviews.length) break;
+    reviews.push(...pageReviews);
+    pages = page;
+
+    const inRangeCount = reviews.filter((review) => {
+      const time = Date.parse(review.date);
+      return time >= fromTime && time <= toTime;
+    }).length;
+    const pageTimes = pageReviews
+      .map((review) => Date.parse(review.date))
+      .filter((time) => !Number.isNaN(time));
+    const oldestPageTime = pageTimes.length ? Math.min(...pageTimes) : null;
+    if (inRangeCount >= reviewLimit) break;
+    if (oldestPageTime !== null && oldestPageTime < fromTime) break;
+  }
+
+  let appName = "";
+  try {
+    const lookup = await fetch(
+      `https://itunes.apple.com/lookup?id=${appId}&country=${storefront}`,
+      { signal: AbortSignal.timeout(12_000) },
+    );
+    if (lookup.ok) {
+      const payload = (await lookup.json()) as {
+        results?: Array<{ trackName?: unknown }>;
+      };
+      appName = String(payload.results?.[0]?.trackName ?? "").trim();
+    }
+  } catch {
+    // The report can retain the App ID if optional name lookup fails.
+  }
+
+  return { reviews, pages, partial, appName };
+}
+
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.valueOf())) return value;
@@ -770,6 +898,25 @@ export function Workbench() {
     setError("");
     if (resolvedAppId) setAppCandidates([]);
     try {
+      let browserCollection:
+        | Awaited<ReturnType<typeof collectReviewsInBrowser>>
+        | undefined;
+      let browserCollectionError = "";
+      if (!imported.length) {
+        try {
+          browserCollection = await collectReviewsInBrowser(
+            appUrl,
+            resolvedAppId,
+            reviewLimit,
+            dateFrom,
+            dateTo,
+          );
+        } catch (cause) {
+          browserCollectionError =
+            cause instanceof Error ? cause.message : "浏览器直连 Apple 失败。";
+        }
+      }
+
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -782,6 +929,15 @@ export function Workbench() {
           importedReviews: imported,
           datasetName: fileName,
           resolvedAppId,
+          browserCollectedReviews: browserCollection?.reviews,
+          browserCollection: browserCollection
+            ? {
+                pages: browserCollection.pages,
+                partial: browserCollection.partial,
+              }
+            : undefined,
+          browserAppName: browserCollection?.appName,
+          browserCollectionError,
         }),
       });
       const payload = await response.json();
@@ -1152,7 +1308,9 @@ export function Workbench() {
               <b>
                 {result.source.kind === "import"
                   ? `导入文件 · ${storefrontLabel(result.source.storefront)}`
-                  : `Apple RSS · ${storefrontLabel(result.source.storefront)}`}
+                  : result.source.kind === "app_store_browser"
+                    ? `Apple RSS（浏览器直连）· ${storefrontLabel(result.source.storefront)}`
+                    : `Apple RSS · ${storefrontLabel(result.source.storefront)}`}
               </b>
             </div>
             <div>
