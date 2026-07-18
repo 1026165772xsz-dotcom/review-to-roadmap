@@ -17,8 +17,9 @@ surfaces uncertainty and contradictions, and never silently fabricates missing d
 - Tailwind CSS plus accessible component primitives: fast, polished UI iteration.
 - SQLite + Drizzle ORM: reproducible local persistence without external services.
 - Zod: validation for imports, pipeline artifacts, API inputs, and model outputs.
-- OpenAI Responses API: runtime semantic theme discovery, finding synthesis, PRD,
-  and test-case drafting through strict structured outputs.
+- A provider adapter supporting OpenAI Responses and OpenAI-compatible Chat
+  Completions: runtime semantic theme discovery, finding synthesis, PRD, and
+  test-case drafting through structured outputs.
 - Vitest + Testing Library + Playwright: unit, component, and end-to-end coverage.
 
 This stack is a starting decision, not a product constraint. Provider, collector,
@@ -113,6 +114,31 @@ valid rows.
 IDs are stable within a run and are never regenerated merely by changing display
 sort order.
 
+## Runtime model implementation
+
+- **Model-driven work:** dynamic theme discovery, finding synthesis, requirements,
+  PRD, and linked test cases. The prompt contains no fixed app taxonomy.
+- **Deterministic work:** collection, normalization, exact-ID deduplication,
+  descriptive statistics, evidence-ID filtering, support-count recomputation,
+  dangling-link removal, and test coverage checks.
+- **Configuration:** server-only `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`,
+  `AI_MODEL`, and `AI_API_MODE`. Legacy `OPENAI_API_KEY`/`OPENAI_MODEL` remain
+  compatible. Secrets are read only on the server from ignored `.env.local`.
+- **Structured output:** strict JSON Schema is requested first. Compatible Chat
+  Completions providers that reject the schema option receive one JSON Object
+  fallback request with the same schema embedded in the prompt.
+- **Failure handling:** 120-second timeout, one retry for 429/5xx, bounded error
+  detail with key redaction, honest unavailable/failed UI states, and no fabricated
+  semantic artifacts.
+- **Anti-hallucination:** the model must cite supplied review IDs and state
+  contradictory evidence and uncertainty. Code discards unknown review links,
+  removes findings without evidence, derives requirement/test links from validated
+  upstream artifacts, and recomputes support counts.
+- **Verified run:** on 2026-07-18 the Chatbox OpenAI-compatible endpoint used
+  `[L]gemini-3.5-flash` with strict `json_schema`; 50 US reviews produced two
+  themes, two findings, two requirements, and two tests, with all three traceability
+  checks passing. The labeled cache is under `web/samples/`.
+
 ## UI information architecture
 
 - **New analysis**: App Store URL, import dropzone, goal/constraints, filters,
@@ -152,4 +178,3 @@ sort order.
   anti-hallucination controls are documented.
 - Every major finding, requirement, and test is traceable and validation is visible.
 - No example-app-specific semantic taxonomy or conclusions exist in source code.
-

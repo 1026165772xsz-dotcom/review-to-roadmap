@@ -133,7 +133,58 @@ uncertainty. Do not infer product behavior that reviews do not support. Build a 
 release plan, a concise PRD, and test cases that verify the linked requirements. Keep
 IDs stable and use THM-, FND-, REQ-, and TC- prefixes. Return only the requested schema.`;
 
-function responseText(payload: any): string {
+type ApiMode = "responses" | "chat_completions";
+type StructuredOutput = "json_schema" | "json_object";
+
+export type ModelConfig = {
+  provider: string;
+  apiKey: string | null;
+  model: string;
+  baseUrl: string;
+  apiMode: ApiMode;
+};
+
+export function getModelConfig(): ModelConfig {
+  const baseUrl = (
+    process.env.AI_BASE_URL ||
+    "https://api.openai.com/v1"
+  ).replace(/\/+$/, "");
+  const parsed = new URL(baseUrl);
+  const isLocal =
+    parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  if (
+    (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocal)) ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new Error("AI_BASE_URL 必须是无账号、查询参数或片段的 HTTPS 地址（本机可用 HTTP）。");
+  }
+
+  const apiMode = (process.env.AI_API_MODE ||
+    (baseUrl === "https://api.openai.com/v1"
+      ? "responses"
+      : "chat_completions")) as ApiMode;
+  if (!["responses", "chat_completions"].includes(apiMode)) {
+    throw new Error("AI_API_MODE 只支持 responses 或 chat_completions。");
+  }
+
+  return {
+    provider:
+      process.env.AI_PROVIDER ||
+      (baseUrl === "https://api.openai.com/v1" ? "openai" : "openai-compatible"),
+    apiKey: process.env.AI_API_KEY || process.env.OPENAI_API_KEY || null,
+    model:
+      process.env.AI_MODEL ||
+      process.env.OPENAI_MODEL ||
+      "gpt-5.6-terra",
+    baseUrl,
+    apiMode,
+  };
+}
+
+function responsesText(payload: any): string {
   if (typeof payload.output_text === "string") return payload.output_text;
   for (const item of payload.output ?? []) {
     for (const content of item.content ?? []) {
@@ -145,35 +196,105 @@ function responseText(payload: any): string {
   throw new Error("模型响应中没有结构化文本。");
 }
 
-export async function generateArtifacts(
-  goal: string,
-  reviews: Review[],
-): Promise<{ artifacts: AnalysisArtifacts; model: string }> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error("OPENAI_API_KEY_MISSING");
+function chatCompletionText(payload: any): string {
+  const content = payload?.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    const text = content
+      .map((item) => (typeof item?.text === "string" ? item.text : ""))
+      .join("");
+    if (text) return text;
+  }
+  throw new Error("模型响应中没有 Chat Completions 文本。");
+}
 
-  const model = process.env.OPENAI_MODEL || "gpt-5.6-terra";
-  const response = await fetch("https://api.openai.com/v1/responses", {
+function parseJsonArtifacts(text: string): AnalysisArtifacts {
+  const unfenced = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  const firstBrace = unfenced.indexOf("{");
+  const lastBrace = unfenced.lastIndexOf("}");
+  const candidate =
+    firstBrace >= 0 && lastBrace > firstBrace
+      ? unfenced.slice(firstBrace, lastBrace + 1)
+      : unfenced;
+  return JSON.parse(candidate) as AnalysisArtifacts;
+}
+
+function safeErrorDetail(detail: string, apiKey: string): string {
+  return detail
+    .replaceAll(apiKey, "[REDACTED]")
+    .replace(/\b(?:sk|key)-[A-Za-z0-9_-]{12,}\b/g, "[REDACTED]")
+    .slice(0, 500);
+}
+
+async function postModel(
+  url: string,
+  apiKey: string,
+  body: unknown,
+): Promise<Response> {
+  let response = await fetch(url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      model,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (response.status === 429 || response.status >= 500) {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120_000),
+    });
+  }
+  return response;
+}
+
+function reviewInput(goal: string, reviews: Review[]) {
+  return {
+    analysisGoal: goal,
+    reviews: reviews.slice(0, 120).map((review) => ({
+      reviewId: review.reviewId,
+      rating: review.rating,
+      version: review.version,
+      date: review.date,
+      title: review.title,
+      body: review.body,
+    })),
+  };
+}
+
+export async function generateArtifacts(
+  goal: string,
+  reviews: Review[],
+): Promise<{
+  artifacts: AnalysisArtifacts;
+  provider: string;
+  model: string;
+  baseUrl: string;
+  apiMode: ApiMode;
+  structuredOutput: StructuredOutput;
+}> {
+  const config = getModelConfig();
+  if (!config.apiKey) throw new Error("AI_API_KEY_MISSING");
+
+  if (config.apiMode === "responses") {
+    const response = await postModel(
+      `${config.baseUrl}/responses`,
+      config.apiKey,
+      {
+      model: config.model,
       reasoning: { effort: "low" },
       instructions: INSTRUCTIONS,
-      input: JSON.stringify({
-        analysisGoal: goal,
-        reviews: reviews.slice(0, 120).map((review) => ({
-          reviewId: review.reviewId,
-          rating: review.rating,
-          version: review.version,
-          date: review.date,
-          title: review.title,
-          body: review.body,
-        })),
-      }),
+      input: JSON.stringify(reviewInput(goal, reviews)),
       text: {
         format: {
           type: "json_schema",
@@ -182,18 +303,72 @@ export async function generateArtifacts(
           schema: MODEL_SCHEMA,
         },
       },
-    }),
-    signal: AbortSignal.timeout(120_000),
-  });
+    });
+    if (!response.ok) {
+      const detail = safeErrorDetail(await response.text(), config.apiKey);
+      throw new Error(`模型调用失败（${response.status}）：${detail}`);
+    }
+    return {
+      artifacts: parseJsonArtifacts(responsesText(await response.json())),
+      provider: config.provider,
+      model: config.model,
+      baseUrl: config.baseUrl,
+      apiMode: config.apiMode,
+      structuredOutput: "json_schema",
+    };
+  }
 
+  const messages = [
+    { role: "system", content: INSTRUCTIONS },
+    {
+      role: "user",
+      content: `${JSON.stringify(reviewInput(goal, reviews))}\n\nJSON Schema:\n${JSON.stringify(MODEL_SCHEMA)}`,
+    },
+  ];
+  let structuredOutput: StructuredOutput = "json_schema";
+  let response = await postModel(
+    `${config.baseUrl}/chat/completions`,
+    config.apiKey,
+    {
+      model: config.model,
+      messages,
+      temperature: 0.2,
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "review_product_analysis",
+          strict: true,
+          schema: MODEL_SCHEMA,
+        },
+      },
+    },
+  );
+
+  if (response.status === 400 || response.status === 422) {
+    structuredOutput = "json_object";
+    response = await postModel(
+      `${config.baseUrl}/chat/completions`,
+      config.apiKey,
+      {
+        model: config.model,
+        messages,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+      },
+    );
+  }
   if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`模型调用失败（${response.status}）：${detail.slice(0, 300)}`);
+    const detail = safeErrorDetail(await response.text(), config.apiKey);
+    throw new Error(`模型调用失败（${response.status}）：${detail}`);
   }
 
   return {
-    artifacts: JSON.parse(responseText(await response.json())) as AnalysisArtifacts,
-    model,
+    artifacts: parseJsonArtifacts(chatCompletionText(await response.json())),
+    provider: config.provider,
+    model: config.model,
+    baseUrl: config.baseUrl,
+    apiMode: config.apiMode,
+    structuredOutput,
   };
 }
 
@@ -302,4 +477,3 @@ export function validateAndRepairArtifacts(
     checks,
   };
 }
-

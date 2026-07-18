@@ -186,7 +186,7 @@ export function Workbench() {
             <div className="runstrip">
               <span><small>RUN</small><b className="mono">{result.runId}</b></span>
               <span><small>数据源</small><b>{result.source.kind === "import" ? "导入文件" : "Apple RSS · US"}</b></span>
-              <span><small>模型</small><b>{result.model.model}</b></span>
+              <span><small>模型</small><b>{result.model.provider} · {result.model.model}</b></span>
               <span><small>状态</small><b className={`model-${result.model.status}`}>{result.model.status === "completed" ? "已验证" : "受限"}</b></span>
             </div>
             <div className="stages">
@@ -220,4 +220,3 @@ export function Workbench() {
     </main>
   );
 }
-

@@ -92,8 +92,11 @@ export type RunResult = {
   };
   artifacts: AnalysisArtifacts | null;
   model: {
-    provider: "openai";
+    provider: string;
     model: string;
+    apiMode: "responses" | "chat_completions";
+    baseUrl: string;
+    structuredOutput: "json_schema" | "json_object" | "not_run";
     status: "completed" | "unavailable" | "failed";
     message: string;
   };
@@ -112,4 +115,3 @@ export type RunResult = {
     detail: string;
   }>;
 };
-

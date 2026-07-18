@@ -37,8 +37,30 @@ test("removes starter assets and keeps runtime analysis generic", async () => {
   await assert.rejects(access(new URL("../app/_sites-preview/SkeletonPreview.tsx", import.meta.url)));
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
   assert.match(model, /json_schema/);
+  assert.match(model, /chat\/completions/);
+  assert.match(model, /AI_BASE_URL/);
+  assert.match(model, /AI_API_KEY/);
   assert.match(model, /evidenceReviewIds/);
   assert.match(reviews, /itunes\.apple\.com\/us\/rss\/customerreviews/);
   assert.match(page, /JSON \/ CSV/);
   assert.doesNotMatch(model, /subscription|paywall|workout/i);
+});
+
+test("ships a labeled, validated offline sample without replacing live analysis", async () => {
+  const sample = JSON.parse(
+    await readFile(
+      new URL("../samples/cached-analysis-workout-women-us.json", import.meta.url),
+      "utf8",
+    ),
+  );
+
+  assert.equal(sample._cache.kind, "sample_cache");
+  assert.equal(sample._cache.liveProcessingSupported, true);
+  assert.equal(sample.source.storefront, "us");
+  assert.equal(sample.model.status, "completed");
+  assert.equal(sample.validation.passed, true);
+  assert.ok(sample.cleanedReviews.length >= 3);
+  assert.ok(sample.artifacts.findings.length > 0);
+  assert.ok(sample.artifacts.requirements.length > 0);
+  assert.ok(sample.artifacts.testCases.length > 0);
 });

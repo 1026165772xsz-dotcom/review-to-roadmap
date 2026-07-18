@@ -8,6 +8,7 @@ import {
 } from "../../lib/reviews";
 import {
   generateArtifacts,
+  getModelConfig,
   validateAndRepairArtifacts,
 } from "../../lib/model";
 import type { Review, RunResult } from "../../lib/pipeline-types";
@@ -66,12 +67,21 @@ export async function POST(request: Request) {
     let artifacts = null;
     let modelStatus: RunResult["model"]["status"] = "completed";
     let modelMessage = "";
-    let model = process.env.OPENAI_MODEL || "gpt-5.6-terra";
+    const configured = getModelConfig();
+    let provider = configured.provider;
+    let model = configured.model;
+    let baseUrl = configured.baseUrl;
+    let apiMode = configured.apiMode;
+    let structuredOutput: RunResult["model"]["structuredOutput"] = "not_run";
     let checks: RunResult["validation"]["checks"] = [];
 
     try {
       const generated = await generateArtifacts(goal, cleanedReviews);
+      provider = generated.provider;
       model = generated.model;
+      baseUrl = generated.baseUrl;
+      apiMode = generated.apiMode;
+      structuredOutput = generated.structuredOutput;
       const validated = validateAndRepairArtifacts(
         generated.artifacts,
         cleanedReviews,
@@ -82,10 +92,10 @@ export async function POST(request: Request) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "未知模型错误";
       modelStatus =
-        message === "OPENAI_API_KEY_MISSING" ? "unavailable" : "failed";
+        message === "AI_API_KEY_MISSING" ? "unavailable" : "failed";
       modelMessage =
-        message === "OPENAI_API_KEY_MISSING"
-          ? "未配置 OPENAI_API_KEY：已完成收集、清洗和统计，未伪造语义结论。"
+        message === "AI_API_KEY_MISSING"
+          ? "未配置 AI_API_KEY：已完成收集、清洗和统计，未伪造语义结论。"
           : message;
       checks = [
         {
@@ -114,8 +124,11 @@ export async function POST(request: Request) {
       stats: describeReviews(cleanedReviews),
       artifacts,
       model: {
-        provider: "openai",
+        provider,
         model,
+        apiMode,
+        baseUrl,
+        structuredOutput,
         status: modelStatus,
         message: modelMessage,
       },
@@ -180,4 +193,3 @@ export async function POST(request: Request) {
     );
   }
 }
-
