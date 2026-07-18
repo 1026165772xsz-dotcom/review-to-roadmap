@@ -74,6 +74,7 @@ export async function POST(request: Request) {
     let apiMode = configured.apiMode;
     let structuredOutput: RunResult["model"]["structuredOutput"] = "not_run";
     let checks: RunResult["validation"]["checks"] = [];
+    let revisions: RunResult["validation"]["revisions"] = [];
 
     try {
       const generated = await generateArtifacts(goal, cleanedReviews);
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
       );
       artifacts = validated.artifacts;
       checks = validated.checks;
+      revisions = validated.revisions;
       modelMessage = "结构化模型输出已通过确定性证据与链接校验。";
     } catch (error) {
       const message = error instanceof Error ? error.message : "未知模型错误";
@@ -102,6 +104,14 @@ export async function POST(request: Request) {
           name: "模型驱动语义阶段",
           status: "warning",
           detail: modelMessage,
+        },
+      ];
+      revisions = [
+        {
+          id: "REV-001",
+          action: "flagged",
+          artifact: "run",
+          detail: "模型阶段未完成；语义交付物保持为空，未使用占位内容替代。",
         },
       ];
     }
@@ -137,6 +147,7 @@ export async function POST(request: Request) {
           artifacts !== null &&
           checks.every((check) => check.status !== "failed"),
         checks,
+        revisions,
       },
       stages: [
         {

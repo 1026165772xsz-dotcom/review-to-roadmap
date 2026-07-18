@@ -1,10 +1,10 @@
 {
-  "runId": "RUN-20260718030118",
+  "runId": "RUN-20260718035101",
   "source": {
     "kind": "app_store_rss",
     "appId": "839285684",
     "storefront": "us",
-    "collectedAt": "2026-07-18T03:01:18.547Z",
+    "collectedAt": "2026-07-18T03:51:01.571Z",
     "requestedPages": 1,
     "completedPages": 1,
     "partial": false
@@ -1168,7 +1168,7 @@
       {
         "id": "THM-001",
         "label": "Subscription Transparency and Billing Issues",
-        "summary": "Users report misleading free trial claims, immediate unauthorized charges, and difficulty managing or canceling subscriptions.",
+        "summary": "Users report misleading free trial claims, immediate unauthorized charges, and difficulty managing or cancelling subscriptions.",
         "reviewIds": [
           "appstore:14297707993",
           "appstore:14291852699",
@@ -1183,8 +1183,8 @@
       },
       {
         "id": "THM-002",
-        "label": "Degradation of Free Content Access",
-        "summary": "Long-term users express frustration over the transition from a free-to-use model to aggressive paywalls and limited functionality.",
+        "label": "Degradation of Free Access",
+        "summary": "Long-term users express frustration over the transition from a free-to-use model to aggressive paywalls and intrusive advertising.",
         "reviewIds": [
           "appstore:14306466803",
           "appstore:14286721683",
@@ -1192,6 +1192,7 @@
           "appstore:14275682276",
           "appstore:14270786563",
           "appstore:14243194565",
+          "appstore:14210920635",
           "appstore:14174937162",
           "appstore:14167037105"
         ]
@@ -1201,17 +1202,18 @@
       {
         "id": "FND-001",
         "title": "Misleading Free Trial and Billing Transparency",
-        "statement": "Users frequently report being charged immediately despite signing up for a 'free trial', indicating a failure in communication or technical implementation of the trial flow.",
+        "statement": "Users frequently report being charged immediately upon signing up for a 'free trial', suggesting a failure in the payment flow or communication of terms.",
         "evidenceReviewIds": [
+          "appstore:14297707993",
           "appstore:14276064361",
           "appstore:14204125134",
           "appstore:14166078145",
           "appstore:14165948645"
         ],
         "contradictoryReviewIds": [],
-        "supportCount": 4,
+        "supportCount": 5,
         "confidence": "high",
-        "uncertainty": "The exact technical cause of the immediate charge (e.g., user error vs. system bug) is unclear from reviews."
+        "uncertainty": "The exact technical cause of the immediate charge (e.g., user error vs. system bug) is unknown."
       },
       {
         "id": "FND-002",
@@ -1226,36 +1228,37 @@
         "contradictoryReviewIds": [],
         "supportCount": 4,
         "confidence": "high",
-        "uncertainty": "The criteria for the spam filter are not transparent."
+        "uncertainty": "The criteria for the 'spam' filter are not transparent."
       }
     ],
     "requirements": [
       {
         "id": "REQ-001",
         "title": "Transparent Subscription Disclosure",
-        "description": "Clearly display trial terms, billing frequency, and cancellation policies before payment authorization.",
+        "description": "Clearly display trial terms and recurring billing amounts before payment confirmation.",
         "priority": "P0",
-        "release": "1.0.0",
+        "release": "v8.5.0",
         "findingIds": [
           "FND-001"
         ],
         "reviewIds": [
+          "appstore:14297707993",
           "appstore:14276064361",
           "appstore:14204125134",
           "appstore:14166078145",
           "appstore:14165948645"
         ],
         "acceptanceCriteria": [
-          "User must explicitly confirm trial terms before Apple Pay/In-App Purchase trigger.",
-          "Subscription details must be accessible within the app profile."
+          "User must explicitly confirm trial terms",
+          "Billing cycle must be clearly stated"
         ]
       },
       {
         "id": "REQ-002",
-        "title": "Support Channel Accessibility",
-        "description": "Ensure legitimate support requests are not blocked by automated spam filters.",
+        "title": "Support Accessibility",
+        "description": "Ensure legitimate support requests are not blocked by spam filters.",
         "priority": "P0",
-        "release": "1.0.0",
+        "release": "v8.5.0",
         "findingIds": [
           "FND-002"
         ],
@@ -1266,30 +1269,30 @@
           "appstore:14212862587"
         ],
         "acceptanceCriteria": [
-          "Support form must successfully submit valid user inquiries.",
-          "Implement a fallback contact method if automated submission fails."
+          "Support form must accept valid user inquiries",
+          "Implement a secondary verification for flagged messages"
         ]
       }
     ],
     "prd": {
       "title": "Subscription and Support Transparency Initiative",
-      "problem": "Users are experiencing unexpected charges and are unable to resolve billing issues due to inaccessible support channels, leading to negative sentiment and churn.",
+      "problem": "Users are experiencing financial friction due to unclear subscription terms and are unable to resolve these issues due to broken support channels.",
       "goals": [
-        "Improve clarity of subscription terms",
-        "Ensure users can manage subscriptions easily",
-        "Fix support contact accessibility"
+        "Improve billing transparency",
+        "Restore trust in support channels",
+        "Reduce churn caused by payment confusion"
       ],
       "nonGoals": [
-        "Changing the core pricing model",
+        "Changing the core pricing strategy",
         "Removing all paywalls"
       ],
       "risks": [
-        "Continued user churn due to perceived 'scam' behavior",
-        "Potential regulatory scrutiny regarding subscription transparency"
+        "Continued negative sentiment if billing remains opaque",
+        "Increased support ticket volume"
       ],
       "openQuestions": [
-        "What is the specific technical trigger for the spam filter on the support form?",
-        "How can we better surface existing subscription management tools to users?"
+        "What is the specific logic triggering the spam filter?",
+        "Are there technical limitations in the current payment gateway integration?"
       ]
     },
     "testCases": [
@@ -1301,19 +1304,20 @@
           "REQ-001"
         ],
         "reviewIds": [
+          "appstore:14297707993",
           "appstore:14276064361",
           "appstore:14204125134",
           "appstore:14166078145",
           "appstore:14165948645"
         ],
         "preconditions": [
-          "User is on the subscription landing page."
+          "User is on the subscription landing page"
         ],
         "steps": [
-          "Observe the subscription modal.",
-          "Verify that trial duration and post-trial billing amount are clearly stated."
+          "Navigate to the trial sign-up screen",
+          "Observe the text regarding trial duration and post-trial charges"
         ],
-        "expectedResult": "Trial terms and billing frequency are clearly visible to the user."
+        "expectedResult": "Terms are clearly visible and match the actual billing cycle."
       },
       {
         "id": "TC-002",
@@ -1329,14 +1333,14 @@
           "appstore:14212862587"
         ],
         "preconditions": [
-          "User is logged into the app.",
-          "User navigates to the support/contact section."
+          "User is logged in or has a valid account"
         ],
         "steps": [
-          "Enter a valid inquiry.",
-          "Submit the form."
+          "Navigate to support",
+          "Submit a standard inquiry",
+          "Verify submission success"
         ],
-        "expectedResult": "The inquiry is successfully submitted without being flagged as spam."
+        "expectedResult": "Inquiry is successfully sent without being flagged as spam."
       }
     ]
   },
@@ -1353,6 +1357,11 @@
     "passed": true,
     "checks": [
       {
+        "name": "样本充分性",
+        "status": "passed",
+        "detail": "50 条有效评论满足本次探索性分析的最低样本提示线。"
+      },
+      {
         "name": "发现证据完整性",
         "status": "passed",
         "detail": "2 项发现保留了有效评论证据。"
@@ -1363,9 +1372,45 @@
         "detail": "2 项需求链接到有效发现。"
       },
       {
+        "name": "矛盾证据识别",
+        "status": "warning",
+        "detail": "未识别到矛盾评论；这不等同于证据中不存在反例。"
+      },
+      {
+        "name": "不确定性声明",
+        "status": "passed",
+        "detail": "2/2 项发现包含不确定性说明。"
+      },
+      {
         "name": "测试覆盖率",
         "status": "passed",
         "detail": "所有需求至少被一个测试用例覆盖。"
+      }
+    ],
+    "revisions": [
+      {
+        "id": "REV-001",
+        "action": "retained",
+        "artifact": "finding",
+        "detail": "所有主题与发现引用的评论 ID 均存在于本次清洗样本。"
+      },
+      {
+        "id": "REV-002",
+        "action": "retained",
+        "artifact": "finding",
+        "detail": "模型声明的支持样本数与确定性复算一致。"
+      },
+      {
+        "id": "REV-003",
+        "action": "retained",
+        "artifact": "run",
+        "detail": "没有发现需要因证据链断裂而删除的交付物。"
+      },
+      {
+        "id": "REV-004",
+        "action": "retained",
+        "artifact": "test",
+        "detail": "需求与测试链接有效；评论来源已从验证后的上游证据重新推导。"
       }
     ]
   },
@@ -1398,19 +1443,19 @@
       "id": "validate",
       "label": "可追溯验证",
       "status": "completed",
-      "detail": "3 项校验完成。"
+      "detail": "6 项校验完成。"
     },
     {
       "id": "duration",
       "label": "运行完成",
       "status": "completed",
-      "detail": "7232 ms"
+      "detail": "7998 ms"
     }
   ],
   "_cache": {
     "kind": "sample_cache",
     "notice": "Cached sample from a real run. It is for offline review only and does not replace live processing of unseen inputs.",
-    "createdAt": "2026-07-18T03:01:18.547Z",
+    "createdAt": "2026-07-18T03:51:01.571Z",
     "source": "Apple US customer review RSS",
     "provider": "chatbox",
     "model": "[L]gemini-3.5-flash",

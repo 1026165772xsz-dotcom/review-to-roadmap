@@ -51,7 +51,17 @@ const target = path.join(
   "samples",
   "cached-analysis-workout-women-us.json",
 );
-await writeFile(target, `${JSON.stringify(result, null, 2)}\n`, "utf8");
+const publicTarget = path.join(
+  projectRoot,
+  "web",
+  "public",
+  "sample-analysis.json",
+);
+const serialized = `${JSON.stringify(result, null, 2)}\n`;
+await Promise.all([
+  writeFile(target, serialized, "utf8"),
+  writeFile(publicTarget, serialized, "utf8"),
+]);
 
 console.log(
   JSON.stringify({
@@ -68,5 +78,6 @@ console.log(
     validationPassed: result.validation.passed,
     checks: result.validation.checks.map(({ name, status }) => ({ name, status })),
     target,
+    publicTarget,
   }),
 );

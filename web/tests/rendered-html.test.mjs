@@ -20,8 +20,8 @@ test("server-renders the evidence workbench", async () => {
 
   const html = await response.text();
   assert.match(html, /<title>Review → Roadmap \| Evidence Workbench<\/title>/i);
-  assert.match(html, /可验证的产品决策/);
-  assert.match(html, /开始分析/);
+  assert.match(html, /证据驱动的产品决策中心/);
+  assert.match(html, /开始证据分析/);
   assert.match(html, /US STOREFRONT/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape/i);
 });
@@ -43,6 +43,9 @@ test("removes starter assets and keeps runtime analysis generic", async () => {
   assert.match(model, /evidenceReviewIds/);
   assert.match(reviews, /itunes\.apple\.com\/us\/rss\/customerreviews/);
   assert.match(page, /JSON \/ CSV/);
+  assert.match(page, /动态主题分类/);
+  assert.match(page, /追溯矩阵/);
+  assert.match(page, /验证与修订日志/);
   assert.doesNotMatch(model, /subscription|paywall|workout/i);
 });
 
@@ -59,6 +62,7 @@ test("ships a labeled, validated offline sample without replacing live analysis"
   assert.equal(sample.source.storefront, "us");
   assert.equal(sample.model.status, "completed");
   assert.equal(sample.validation.passed, true);
+  assert.ok(sample.validation.revisions.length > 0);
   assert.ok(sample.cleanedReviews.length >= 3);
   assert.ok(sample.artifacts.findings.length > 0);
   assert.ok(sample.artifacts.requirements.length > 0);

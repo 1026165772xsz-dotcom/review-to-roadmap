@@ -382,39 +382,74 @@ export function validateAndRepairArtifacts(
     status: "passed" | "failed" | "warning";
     detail: string;
   }>;
+  revisions: Array<{
+    id: string;
+    action: "removed" | "corrected" | "retained" | "flagged";
+    artifact: "theme" | "finding" | "requirement" | "test" | "run";
+    detail: string;
+  }>;
 } {
   const reviewIds = new Set(reviews.map((review) => review.reviewId));
+  let invalidThemeLinks = 0;
   const themes = source.themes.map((theme, index) => ({
     ...theme,
     id: `THM-${String(index + 1).padStart(3, "0")}`,
-    reviewIds: [...new Set(theme.reviewIds.filter((id) => reviewIds.has(id)))],
+    reviewIds: [
+      ...new Set(
+        theme.reviewIds.filter((id) => {
+          const valid = reviewIds.has(id);
+          if (!valid) invalidThemeLinks += 1;
+          return valid;
+        }),
+      ),
+    ],
   }));
 
+  let invalidFindingLinks = 0;
+  let correctedSupportCounts = 0;
   const findings: Finding[] = source.findings
     .map((finding, index) => {
       const evidenceReviewIds = [
-        ...new Set(finding.evidenceReviewIds.filter((id) => reviewIds.has(id))),
+        ...new Set(
+          finding.evidenceReviewIds.filter((id) => {
+            const valid = reviewIds.has(id);
+            if (!valid) invalidFindingLinks += 1;
+            return valid;
+          }),
+        ),
       ];
+      const contradictoryReviewIds = [
+        ...new Set(
+          finding.contradictoryReviewIds.filter((id) => {
+            const valid =
+              reviewIds.has(id) && !evidenceReviewIds.includes(id);
+            if (!valid) invalidFindingLinks += 1;
+            return valid;
+          }),
+        ),
+      ];
+      if (finding.supportCount !== evidenceReviewIds.length) {
+        correctedSupportCounts += 1;
+      }
       return {
         ...finding,
         id: `FND-${String(index + 1).padStart(3, "0")}`,
         evidenceReviewIds,
-        contradictoryReviewIds: [
-          ...new Set(
-            finding.contradictoryReviewIds.filter(
-              (id) => reviewIds.has(id) && !evidenceReviewIds.includes(id),
-            ),
-          ),
-        ],
+        contradictoryReviewIds,
         supportCount: evidenceReviewIds.length,
       };
     })
     .filter((finding) => finding.evidenceReviewIds.length > 0);
 
   const findingIds = new Set(findings.map((finding) => finding.id));
+  let invalidRequirementLinks = 0;
   const requirements: Requirement[] = source.requirements
     .map((requirement, index) => {
-      const linkedFindingIds = requirement.findingIds.filter((id) => findingIds.has(id));
+      const linkedFindingIds = requirement.findingIds.filter((id) => {
+        const valid = findingIds.has(id);
+        if (!valid) invalidRequirementLinks += 1;
+        return valid;
+      });
       const linkedReviews = findings
         .filter((finding) => linkedFindingIds.includes(finding.id))
         .flatMap((finding) => finding.evidenceReviewIds);
@@ -428,11 +463,14 @@ export function validateAndRepairArtifacts(
     .filter((requirement) => requirement.findingIds.length > 0);
 
   const requirementIds = new Set(requirements.map((requirement) => requirement.id));
+  let invalidTestLinks = 0;
   const testCases: TestCase[] = source.testCases
     .map((test, index) => {
-      const linkedRequirementIds = test.requirementIds.filter((id) =>
-        requirementIds.has(id),
-      );
+      const linkedRequirementIds = test.requirementIds.filter((id) => {
+        const valid = requirementIds.has(id);
+        if (!valid) invalidTestLinks += 1;
+        return valid;
+      });
       const linkedReviews = requirements
         .filter((requirement) => linkedRequirementIds.includes(requirement.id))
         .flatMap((requirement) => requirement.reviewIds);
@@ -449,7 +487,24 @@ export function validateAndRepairArtifacts(
     (requirement) =>
       !testCases.some((test) => test.requirementIds.includes(requirement.id)),
   );
+  const findingsWithContradictions = findings.filter(
+    (finding) => finding.contradictoryReviewIds.length > 0,
+  );
+  const findingsWithUncertainty = findings.filter(
+    (finding) => finding.uncertainty.trim().length > 0,
+  );
+  const removedFindings = source.findings.length - findings.length;
+  const removedRequirements = source.requirements.length - requirements.length;
+  const removedTests = source.testCases.length - testCases.length;
   const checks = [
+    {
+      name: "样本充分性",
+      status: reviews.length >= 30 ? ("passed" as const) : ("warning" as const),
+      detail:
+        reviews.length >= 30
+          ? `${reviews.length} 条有效评论满足本次探索性分析的最低样本提示线。`
+          : `仅 ${reviews.length} 条有效评论；结论应视为方向性信号，而非稳定总体判断。`,
+    },
     {
       name: "发现证据完整性",
       status: findings.length > 0 ? ("passed" as const) : ("failed" as const),
@@ -462,6 +517,25 @@ export function validateAndRepairArtifacts(
       detail: `${requirements.length} 项需求链接到有效发现。`,
     },
     {
+      name: "矛盾证据识别",
+      status:
+        findingsWithContradictions.length > 0
+          ? ("passed" as const)
+          : ("warning" as const),
+      detail:
+        findingsWithContradictions.length > 0
+          ? `${findingsWithContradictions.length} 项发现记录了相互矛盾的用户反馈。`
+          : "未识别到矛盾评论；这不等同于证据中不存在反例。",
+    },
+    {
+      name: "不确定性声明",
+      status:
+        findingsWithUncertainty.length === findings.length
+          ? ("passed" as const)
+          : ("failed" as const),
+      detail: `${findingsWithUncertainty.length}/${findings.length} 项发现包含不确定性说明。`,
+    },
+    {
       name: "测试覆盖率",
       status:
         uncoveredRequirements.length === 0 ? ("passed" as const) : ("warning" as const),
@@ -471,9 +545,60 @@ export function validateAndRepairArtifacts(
           : `${uncoveredRequirements.length} 项需求尚无测试覆盖。`,
     },
   ];
+  const revisions = [
+    {
+      id: "REV-001",
+      action:
+        invalidThemeLinks + invalidFindingLinks > 0
+          ? ("corrected" as const)
+          : ("retained" as const),
+      artifact: "finding" as const,
+      detail:
+        invalidThemeLinks + invalidFindingLinks > 0
+          ? `删除 ${invalidThemeLinks + invalidFindingLinks} 个不存在或冲突的评论引用。`
+          : "所有主题与发现引用的评论 ID 均存在于本次清洗样本。",
+    },
+    {
+      id: "REV-002",
+      action:
+        correctedSupportCounts > 0
+          ? ("corrected" as const)
+          : ("retained" as const),
+      artifact: "finding" as const,
+      detail:
+        correctedSupportCounts > 0
+          ? `重新计算 ${correctedSupportCounts} 项发现的支持样本数，以确定性计数覆盖模型声明。`
+          : "模型声明的支持样本数与确定性复算一致。",
+    },
+    {
+      id: "REV-003",
+      action:
+        removedFindings + removedRequirements + removedTests > 0
+          ? ("removed" as const)
+          : ("retained" as const),
+      artifact: "run" as const,
+      detail:
+        removedFindings + removedRequirements + removedTests > 0
+          ? `移除 ${removedFindings} 项无证据发现、${removedRequirements} 项无有效发现需求和 ${removedTests} 个无有效需求测试。`
+          : "没有发现需要因证据链断裂而删除的交付物。",
+    },
+    {
+      id: "REV-004",
+      action:
+        invalidRequirementLinks + invalidTestLinks > 0
+          ? ("corrected" as const)
+          : ("retained" as const),
+      artifact: "test" as const,
+      detail:
+        invalidRequirementLinks + invalidTestLinks > 0
+          ? `修正 ${invalidRequirementLinks} 个需求链接与 ${invalidTestLinks} 个测试链接；下游评论来源已从有效上游重新推导。`
+          : "需求与测试链接有效；评论来源已从验证后的上游证据重新推导。",
+    },
+  ];
 
   return {
     artifacts: { ...source, themes, findings, requirements, testCases },
     checks,
+    revisions,
   };
 }

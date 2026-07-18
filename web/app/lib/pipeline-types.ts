@@ -107,6 +107,12 @@ export type RunResult = {
       status: "passed" | "failed" | "warning";
       detail: string;
     }>;
+    revisions: Array<{
+      id: string;
+      action: "removed" | "corrected" | "retained" | "flagged";
+      artifact: "theme" | "finding" | "requirement" | "test" | "run";
+      detail: string;
+    }>;
   };
   stages: Array<{
     id: string;

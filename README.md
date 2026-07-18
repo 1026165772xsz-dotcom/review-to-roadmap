@@ -5,6 +5,12 @@ It collects US reviews or imports JSON/CSV, performs deterministic cleaning and
 statistics, uses a language model for dynamic semantic analysis, and validates the
 traceability chain from reviews to findings, requirements, and test cases.
 
+The interface is organized as an enterprise evidence workspace rather than a static
+report. Reviewers can inspect raw and cleaned datasets separately, open the source
+reviews behind any theme/finding/requirement/test, compare supporting and contradictory
+feedback, review uncertainty and data limits, inspect requirements by release, and
+audit deterministic validation and revision actions.
+
 ## Current local run
 
 The web application lives in `web/`.
@@ -51,6 +57,7 @@ It contains the raw and cleaned reviews, dynamic themes, findings, requirements,
 test cases, provider/model metadata, and validation results. It is only for offline
 demonstration; the application still performs live collection and model analysis for
 unseen links, imported datasets, and new goals when network/model access is available.
+The same validated sample is available inside the UI through **查看已验证样例**.
 
 ## Import format
 
