@@ -897,12 +897,13 @@ export function Workbench() {
     setRunning(true);
     setError("");
     if (resolvedAppId) setAppCandidates([]);
+    let failureStage = "browser_collection";
     try {
       let browserCollection:
         | Awaited<ReturnType<typeof collectReviewsInBrowser>>
         | undefined;
       let browserCollectionError = "";
-      if (!imported.length) {
+      if (!imported?.length) {
         try {
           browserCollection = await collectReviewsInBrowser(
             appUrl,
@@ -917,6 +918,7 @@ export function Workbench() {
         }
       }
 
+      failureStage = "api_request";
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -940,6 +942,7 @@ export function Workbench() {
           browserCollectionError,
         }),
       });
+      failureStage = "api_response";
       const payload = await response.json();
       if (
         response.status === 409 &&
@@ -950,10 +953,25 @@ export function Workbench() {
         return;
       }
       if (!response.ok) throw new Error(payload.error || "运行失败。");
+      failureStage = "result_normalization";
       const nextResult = normalizeResult(payload as RunResult);
+      failureStage = "result_persistence";
       saveValidated(nextResult);
+      failureStage = "report_open";
       openReport(nextResult);
     } catch (cause) {
+      console.error(
+        `Analysis run failed ${JSON.stringify(
+          cause instanceof Error
+            ? {
+                stage: failureStage,
+                name: cause.name,
+                message: cause.message,
+                stack: cause.stack,
+              }
+            : { stage: failureStage, message: "Unknown analysis error" },
+        )}`,
+      );
       setError(cause instanceof Error ? cause.message : "运行失败。");
     } finally {
       setRunning(false);

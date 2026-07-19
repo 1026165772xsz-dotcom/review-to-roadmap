@@ -88,6 +88,8 @@ test("keeps runtime analysis generic and requires Chinese structured product out
   assert.match(page, /结束日期/);
   assert.match(page, /calendar-modal-layer/);
   assert.match(page, /aria-modal="true"/);
+  assert.match(page, /if \(!imported\?\.length\)/);
+  assert.doesNotMatch(page, /if \(!imported\.length\)/);
   assert.match(styles, /\.calendar-modal-layer\s*\{[\s\S]*position:\s*fixed/);
   assert.doesNotMatch(page, /收集页数/);
   assert.doesNotMatch(page, /API 密钥只从服务端环境读取/);

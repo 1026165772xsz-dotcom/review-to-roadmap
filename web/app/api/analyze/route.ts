@@ -390,6 +390,12 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (error) {
+    console.error(
+      "Analyze pipeline failed",
+      error instanceof Error
+        ? { name: error.name, message: error.message, stack: error.stack }
+        : { message: "Unknown pipeline error" },
+    );
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "运行失败。" },
       { status: 500 },
