@@ -194,10 +194,21 @@ export async function POST(request: Request) {
             dateFrom,
             dateTo,
             maxPages: pageCap,
+            appPageUrl:
+              reference.kind === "detail"
+                ? String(input.appUrl || "")
+                : undefined,
           });
           rawReviews = collected.reviews;
           completedPages = collected.completedPages;
           partial = collected.partial;
+          if (collected.pageFallbackUsed) {
+            sourceKind = "app_store_page";
+            appName = appName || collected.fallbackAppName || "";
+            warnings.push(
+              "Apple RSS 与公开中转在当前云端网络中均不可用，本次改用 Apple 官方 App Store 应用页面内的结构化评论数据。该备用来源可验证为 Apple 官方页面，但只展示有限评论、无法保证完整分页，且不提供评论对应的应用版本；报告已将版本标为 unknown，并按实际取得的数据量分析。",
+            );
+          }
           if (collected.relayUsed) {
             warnings.push(
               "Apple 拒绝了当前云端出口的 RSS 直连请求，本次通过 AllOrigins 转发公开的 Apple RSS 地址后完成收集；评论内容仍来自 Apple 官方 RSS。第三方转发服务的可用性属于本次数据限制，未向其发送分析目标、模型密钥或其他私密数据。",
@@ -242,6 +253,7 @@ export async function POST(request: Request) {
     }
     if (
       sourceKind !== "import" &&
+      sourceKind !== "app_store_page" &&
       completedPages === pageCap &&
       cleanedReviews.length < reviewLimit
     ) {
@@ -366,6 +378,8 @@ export async function POST(request: Request) {
           detail:
             sourceKind === "app_store_browser"
               ? `${rawReviews.length} 条原始评论；浏览器直连 Apple，完成 ${completedPages} 页。`
+              : sourceKind === "app_store_page"
+                ? `${rawReviews.length} 条原始评论；使用 Apple 官方应用页面备用来源，读取 ${completedPages} 个页面视图。`
               : `${rawReviews.length} 条原始评论；完成 ${completedPages} 页。`,
         },
         {

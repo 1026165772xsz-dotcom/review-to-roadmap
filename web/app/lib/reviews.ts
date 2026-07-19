@@ -7,6 +7,7 @@ import {
   buildReviewFeedCandidates,
   parseReviewFeedPayload,
 } from "./rss-transport";
+import { collectAppStorePageReviews } from "./app-store-page";
 
 type LabelValue = { label?: unknown } | string | number | null | undefined;
 
@@ -163,18 +164,23 @@ export async function collectStorefrontReviews(
     dateFrom: string;
     dateTo: string;
     maxPages?: number;
+    appPageUrl?: string;
   },
 ): Promise<{
   reviews: Review[];
   completedPages: number;
   partial: boolean;
   relayUsed: boolean;
+  pageFallbackUsed: boolean;
+  fallbackAppName: string | null;
 }> {
   const reviews: Review[] = [];
   const seenPageSignatures = new Set<string>();
   let completedPages = 0;
   let partial = false;
   let relayUsed = false;
+  let pageFallbackUsed = false;
+  let fallbackAppName: string | null = null;
   const maxPages = Math.min(Math.max(options.maxPages ?? 10, 1), 10);
   const fromTime = Date.parse(`${options.dateFrom}T00:00:00.000Z`);
   const toTime = Date.parse(`${options.dateTo}T23:59:59.999Z`);
@@ -232,8 +238,21 @@ export async function collectStorefrontReviews(
     if (!receivedSuccessfulResponse) {
       partial = reviews.length > 0;
       if (reviews.length === 0) {
+        const fallback = await collectAppStorePageReviews(
+          appId,
+          storefront,
+          options.appPageUrl,
+        );
+        if (fallback.reviews.length > 0) {
+          reviews.push(...fallback.reviews);
+          completedPages = fallback.completedPages;
+          partial = true;
+          pageFallbackUsed = true;
+          fallbackAppName = fallback.appName;
+          break;
+        }
         throw new Error(
-          `${storefront === "us" ? "美国区" : "中国区"}评论收集失败（第 ${page} 页${lastStatus ? `，HTTP ${lastStatus}` : ""}${lastFailure ? `，${lastFailure}` : ""}）。`,
+          `${storefront === "us" ? "美国区" : "中国区"}评论收集失败（第 ${page} 页${lastStatus ? `，HTTP ${lastStatus}` : ""}${lastFailure ? `，${lastFailure}` : ""}）；Apple 官方应用页面备用采集也未返回可用评论。`,
         );
       }
       break;
@@ -270,7 +289,14 @@ export async function collectStorefrontReviews(
     }
   }
 
-  return { reviews, completedPages, partial, relayUsed };
+  return {
+    reviews,
+    completedPages,
+    partial,
+    relayUsed,
+    pageFallbackUsed,
+    fallbackAppName,
+  };
 }
 
 function textFingerprint(review: Review): string {

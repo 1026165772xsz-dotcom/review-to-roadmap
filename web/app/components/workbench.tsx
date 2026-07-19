@@ -1362,6 +1362,8 @@ export function Workbench() {
                   ? `导入文件 · ${storefrontLabel(result.source.storefront)}`
                   : result.source.kind === "app_store_browser"
                     ? `Apple RSS（浏览器直连）· ${storefrontLabel(result.source.storefront)}`
+                    : result.source.kind === "app_store_page"
+                      ? `Apple 官方应用页面（备用）· ${storefrontLabel(result.source.storefront)}`
                     : `Apple RSS · ${storefrontLabel(result.source.storefront)}`}
               </b>
             </div>

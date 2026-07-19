@@ -86,3 +86,77 @@ test("rejects non-numeric app IDs before constructing a relay target", async () 
     /App ID 必须只包含数字/,
   );
 });
+
+test("falls back to structured reviews on official App Store pages", async () => {
+  const originalFetch = globalThis.fetch;
+  const fixtureReviews = [
+    {
+      $kind: "Review",
+      id: "101",
+      title: "Recent review one",
+      contents: "Synthetic official-page parser fixture one.",
+      rating: 1,
+      reviewerName: "Page author 1",
+      date: "2026-07-18T10:00:00.000Z",
+    },
+    {
+      $kind: "Review",
+      id: "102",
+      title: "Recent review two",
+      contents: "Synthetic official-page parser fixture two.",
+      rating: 3,
+      reviewerName: "Page author 2",
+      date: "2026-07-17T10:00:00.000Z",
+    },
+    {
+      $kind: "Review",
+      id: "103",
+      title: "Recent review three",
+      contents: "Synthetic official-page parser fixture three.",
+      rating: 5,
+      reviewerName: "Page author 3",
+      date: "2026-07-16T10:00:00.000Z",
+    },
+  ];
+  const pageHtml =
+    '<meta property="og:title" content="Fixture App &amp; Tools - Ratings &amp; Reviews - App Store">' +
+    fixtureReviews.map((review) => JSON.stringify(review)).join("");
+
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith("https://apps.apple.com/")) {
+      return new Response(pageHtml, {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    }
+    return new Response("Forbidden", { status: 403 });
+  };
+
+  try {
+    const result = await collectStorefrontReviews("839285684", "us", {
+      reviewLimit: 3,
+      dateFrom: "2026-07-01",
+      dateTo: "2026-07-19",
+      maxPages: 1,
+    });
+
+    assert.equal(result.pageFallbackUsed, true);
+    assert.equal(result.partial, true);
+    assert.equal(result.completedPages, 2);
+    assert.equal(result.fallbackAppName, "Fixture App & Tools");
+    assert.equal(result.reviews.length, 3);
+    assert.deepEqual(
+      result.reviews.map((review) => review.reviewId),
+      [
+        "appstore-page:101",
+        "appstore-page:102",
+        "appstore-page:103",
+      ],
+    );
+    assert.equal(result.reviews[0].version, "unknown");
+    assert.match(result.reviews[0].sourceUrl, /^https:\/\/apps\.apple\.com\/us\//);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
