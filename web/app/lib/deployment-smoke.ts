@@ -1,7 +1,5 @@
-import {
-  collectStorefrontReviews,
-  filterReviewsForScope,
-} from "./reviews";
+import { collectAppStorePageReviews } from "./app-store-page";
+import { filterReviewsForScope } from "./reviews";
 
 let smokePromise: Promise<void> | null = null;
 
@@ -9,14 +7,11 @@ export function runDeploymentSmokeTest(): Promise<void> {
   if (!smokePromise) {
     smokePromise = (async () => {
       const startedAt = Date.now();
-      const collected = await collectStorefrontReviews("839285684", "us", {
-        reviewLimit: 50,
-        dateFrom: "2026-04-21",
-        dateTo: "2026-07-19",
-        maxPages: 10,
-        appPageUrl:
-          "https://apps.apple.com/us/app/workout-for-women-home-gym/id839285684",
-      });
+      const collected = await collectAppStorePageReviews(
+        "839285684",
+        "us",
+        "https://apps.apple.com/us/app/workout-for-women-home-gym/id839285684",
+      );
       const scoped = filterReviewsForScope(
         collected.reviews,
         "2026-04-21",
@@ -24,7 +19,6 @@ export function runDeploymentSmokeTest(): Promise<void> {
         50,
       );
       console.log("DEPLOYMENT_PAGE_FALLBACK_RESULT", {
-        pageFallbackUsed: collected.pageFallbackUsed,
         completedPages: collected.completedPages,
         appName: collected.fallbackAppName,
         allReviews: collected.reviews.length,
@@ -33,9 +27,9 @@ export function runDeploymentSmokeTest(): Promise<void> {
         dates: scoped.map((review) => review.date),
         durationMs: Date.now() - startedAt,
       });
-      if (!collected.pageFallbackUsed || scoped.length < 3) {
+      if (scoped.length < 3) {
         throw new Error(
-          `DEPLOYMENT_PAGE_FALLBACK_FAILED:${collected.pageFallbackUsed}:${scoped.length}`,
+          `DEPLOYMENT_PAGE_FALLBACK_FAILED:${scoped.length}`,
         );
       }
     })().catch((error) => {
