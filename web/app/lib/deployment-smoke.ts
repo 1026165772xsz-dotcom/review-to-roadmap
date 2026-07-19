@@ -7,6 +7,10 @@ import {
   generateArtifacts,
   validateAndRepairArtifacts,
 } from "./model";
+import {
+  buildReviewFeedCandidates,
+  parseReviewFeedPayload,
+} from "./rss-transport";
 
 let smokePromise: Promise<void> | null = null;
 
@@ -17,6 +21,44 @@ export function runDeploymentSmokeTest(): Promise<void> {
       console.log("DEPLOYMENT_SMOKE_STARTED", {
         target: "apple-us-rss-and-model",
       });
+      for (const candidate of buildReviewFeedCandidates(
+        "839285684",
+        "us",
+        1,
+      )) {
+        const candidateStartedAt = Date.now();
+        try {
+          const response = await fetch(candidate.url, {
+            headers: {
+              "User-Agent": "Review-Intelligence-Workbench/0.2",
+              "Accept-Language": "en-US,en;q=0.9",
+            },
+            signal: AbortSignal.timeout(10_000),
+          });
+          const body = await response.text();
+          let parsedEntries = -1;
+          try {
+            parsedEntries = parseReviewFeedPayload(body).length;
+          } catch {
+            // The diagnostic count stays -1 for a non-feed response.
+          }
+          console.log("DEPLOYMENT_SMOKE_TRANSPORT", {
+            transport: candidate.transport,
+            host: new URL(candidate.url).hostname,
+            status: response.status,
+            bodyLength: body.length,
+            parsedEntries,
+            durationMs: Date.now() - candidateStartedAt,
+          });
+        } catch (error) {
+          console.error("DEPLOYMENT_SMOKE_TRANSPORT_FAILED", {
+            transport: candidate.transport,
+            host: new URL(candidate.url).hostname,
+            message: error instanceof Error ? error.message : "Unknown error",
+            durationMs: Date.now() - candidateStartedAt,
+          });
+        }
+      }
 
       const collected = await collectStorefrontReviews("839285684", "us", {
         reviewLimit: 6,
