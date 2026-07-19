@@ -343,6 +343,7 @@ export async function recordAnalysisError(
   stage: string,
   code: string,
   status: number,
+  fallbackRequestId?: string,
 ) {
   if (context?.enabled) {
     try {
@@ -354,12 +355,12 @@ export async function recordAnalysisError(
   logGuardEvent(
     "analysis_failed",
     {
-      requestId: context?.requestId ?? "unavailable",
+      requestId: context?.requestId ?? fallbackRequestId ?? "unavailable",
       stage,
       code,
       status,
     },
-    "error",
+    status >= 500 ? "error" : "info",
   );
 }
 

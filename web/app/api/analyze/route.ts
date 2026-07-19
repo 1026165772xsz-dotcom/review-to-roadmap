@@ -496,19 +496,27 @@ export async function POST(request: Request) {
         : error instanceof Error
           ? error.name || "ANALYSIS_FAILURE"
           : "ANALYSIS_FAILURE";
-    await recordAnalysisError(guardContext, failureStage, code, status);
-    console.error(
-      "Analyze pipeline failed",
-      error instanceof Error
-        ? {
-            requestId,
-            stage: failureStage,
-            name: error.name,
-            message: error.message,
-            stack: error.stack,
-          }
-        : { requestId, stage: failureStage, message: "Unknown pipeline error" },
+    await recordAnalysisError(
+      guardContext,
+      failureStage,
+      code,
+      status,
+      requestId,
     );
+    if (!(error instanceof PublicGuardError)) {
+      console.error(
+        "Analyze pipeline failed",
+        error instanceof Error
+          ? {
+              requestId,
+              stage: failureStage,
+              name: error.name,
+              message: error.message,
+              stack: error.stack,
+            }
+          : { requestId, stage: failureStage, message: "Unknown pipeline error" },
+      );
+    }
     const headers: Record<string, string> = {
       "X-Request-Id": requestId,
     };

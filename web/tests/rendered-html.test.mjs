@@ -107,6 +107,8 @@ test("keeps runtime analysis generic and requires Chinese structured product out
   assert.match(route, /beginAnalysisGuard/);
   assert.match(route, /reserveModelBudget/);
   assert.match(route, /X-Request-Id/);
+  assert.match(route, /fallbackRequestId|requestId/);
+  assert.match(guards, /status >= 500 \? "error" : "info"/);
   assert.match(guardConfig, /PUBLIC_MAX_REVIEWS/);
   assert.match(guardConfig, /DAILY_MODEL_BUDGET_USD/);
   assert.match(guardConfig, /PUBLIC_INVITE_CODE_SHA256/);
