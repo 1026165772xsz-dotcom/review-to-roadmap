@@ -37,15 +37,31 @@ test("server-renders the focused analysis home page", async () => {
 });
 
 test("keeps runtime analysis generic and requires Chinese structured product output", async () => {
-  const [page, styles, model, reviews, rssTransport, route, packageJson] =
+  const [
+    page,
+    styles,
+    model,
+    reviews,
+    rssTransport,
+    route,
+    guardConfig,
+    guards,
+    schema,
+    hosting,
+    packageJson,
+  ] =
     await Promise.all([
-    readFile(new URL("../app/components/workbench.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
-    readFile(new URL("../app/lib/model.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/lib/reviews.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/lib/rss-transport.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/analyze/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../package.json", import.meta.url), "utf8"),
+      readFile(new URL("../app/components/workbench.tsx", import.meta.url), "utf8"),
+      readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+      readFile(new URL("../app/lib/model.ts", import.meta.url), "utf8"),
+      readFile(new URL("../app/lib/reviews.ts", import.meta.url), "utf8"),
+      readFile(new URL("../app/lib/rss-transport.ts", import.meta.url), "utf8"),
+      readFile(new URL("../app/api/analyze/route.ts", import.meta.url), "utf8"),
+      readFile(new URL("../app/lib/public-guard-config.ts", import.meta.url), "utf8"),
+      readFile(new URL("../app/lib/public-guards.ts", import.meta.url), "utf8"),
+      readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
+      readFile(new URL("../.openai/hosting.json", import.meta.url), "utf8"),
+      readFile(new URL("../package.json", import.meta.url), "utf8"),
     ]);
 
   await assert.rejects(
@@ -88,6 +104,26 @@ test("keeps runtime analysis generic and requires Chinese structured product out
   assert.match(route, /dateFrom/);
   assert.match(route, /dateTo/);
   assert.match(route, /filterReviewsForScope/);
+  assert.match(route, /beginAnalysisGuard/);
+  assert.match(route, /reserveModelBudget/);
+  assert.match(route, /X-Request-Id/);
+  assert.match(guardConfig, /PUBLIC_MAX_REVIEWS/);
+  assert.match(guardConfig, /DAILY_MODEL_BUDGET_USD/);
+  assert.match(guardConfig, /PUBLIC_INVITE_CODE_SHA256/);
+  assert.match(guards, /analysis_rate_limits/);
+  assert.match(guards, /analysis_locks/);
+  assert.match(guards, /reserved_cost_microusd/);
+  assert.match(guards, /outcome === "failed"/);
+  assert.doesNotMatch(
+    guards,
+    /writeErrorEvent\([\s\S]{0,180}"DAILY_MODEL_BUDGET"/,
+  );
+  assert.match(schema, /dailyUsage/);
+  assert.match(hosting, /"d1":\s*"DB"/);
+  assert.match(model, /modelMaxRetries/);
+  assert.match(model, /modelTimeoutMs/);
+  assert.match(page, /analysisInFlight/);
+  assert.match(page, /X-Invite-Code/);
   assert.match(page, /JSON \/ CSV/);
   assert.match(page, /动态分类/);
   assert.match(page, /关联矩阵/);

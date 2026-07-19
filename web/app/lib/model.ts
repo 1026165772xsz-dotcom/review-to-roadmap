@@ -5,6 +5,7 @@ import type {
   Review,
   TestCase,
 } from "./pipeline-types";
+import { getPublicGuardConfig } from "./public-guard-config";
 
 const MODEL_SCHEMA = {
   type: "object",
@@ -421,28 +422,52 @@ async function postModel(
   apiKey: string,
   body: unknown,
 ): Promise<Response> {
-  let response = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(120_000),
-  });
-  if (response.status === 429 || response.status >= 500) {
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    response = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120_000),
-    });
+  const guardConfig = getPublicGuardConfig();
+  const serializedBody = JSON.stringify(body);
+  let lastFailure: unknown = null;
+
+  for (let attempt = 0; attempt <= guardConfig.modelMaxRetries; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: serializedBody,
+        signal: AbortSignal.timeout(guardConfig.modelTimeoutMs),
+      });
+      const retryable =
+        response.status === 408 ||
+        response.status === 429 ||
+        response.status >= 500;
+      if (!retryable || attempt === guardConfig.modelMaxRetries) {
+        return response;
+      }
+      lastFailure = new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      lastFailure = error;
+      if (attempt === guardConfig.modelMaxRetries) {
+        const timedOut =
+          error instanceof Error &&
+          (error.name === "TimeoutError" || error.name === "AbortError");
+        throw new Error(
+          timedOut
+            ? `模型调用超时（单次上限 ${guardConfig.modelTimeoutMs} ms）。`
+            : "模型网络请求失败，请稍后重试。",
+        );
+      }
+    }
+
+    const backoffMs = 600 * 2 ** attempt + Math.floor(Math.random() * 200);
+    await new Promise((resolve) => setTimeout(resolve, backoffMs));
   }
-  return response;
+
+  throw new Error(
+    lastFailure instanceof Error
+      ? `模型调用失败：${lastFailure.message}`
+      : "模型调用失败。",
+  );
 }
 
 function reviewInput(goal: string, reviews: Review[]) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AppSearchCandidate,
   Finding,
@@ -20,6 +20,11 @@ const EXAMPLE_URL =
 const EXAMPLE_GOAL =
   "重点分析低评分评论中的订阅转化、付费透明度和锻炼可用性；关注最近版本，并明确矛盾证据与数据限制。";
 const HISTORY_KEY = "review-intelligence:validated-runs:v1";
+const DEFAULT_PUBLIC_CONFIG = {
+  maxReviews: 100,
+  requestsPerIpHour: 3,
+  inviteRequired: false,
+};
 
 type Screen = "home" | "history" | "report";
 type ArtifactTab =
@@ -794,6 +799,9 @@ export function Workbench() {
   const [error, setError] = useState("");
   const [evidence, setEvidence] = useState<EvidenceSelection | null>(null);
   const [appCandidates, setAppCandidates] = useState<AppSearchCandidate[]>([]);
+  const [publicConfig, setPublicConfig] = useState(DEFAULT_PUBLIC_CONFIG);
+  const [inviteCode, setInviteCode] = useState("");
+  const analysisInFlight = useRef(false);
   const linkContext = useMemo(() => inferLinkContext(appUrl), [appUrl]);
 
   useEffect(() => {
@@ -843,6 +851,39 @@ export function Workbench() {
         });
       })
       .catch(() => setHistory(normalizedStored));
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/public-config")
+      .then((response) =>
+        response.ok
+          ? response.json()
+          : Promise.reject(new Error("公开测试配置不可用")),
+      )
+      .then(
+        (config: {
+          maxReviews?: number;
+          requestsPerIpHour?: number;
+          inviteRequired?: boolean;
+        }) => {
+          const maxReviews = Math.min(
+            Math.max(Math.floor(Number(config.maxReviews) || 100), 3),
+            500,
+          );
+          setPublicConfig({
+            maxReviews,
+            requestsPerIpHour: Math.max(
+              Math.floor(Number(config.requestsPerIpHour) || 3),
+              1,
+            ),
+            inviteRequired: Boolean(config.inviteRequired),
+          });
+          setReviewLimit((value) => Math.min(value, maxReviews));
+        },
+      )
+      .catch(() => {
+        // Keep conservative client defaults; the server remains authoritative.
+      });
   }, []);
 
   useEffect(() => {
@@ -926,6 +967,8 @@ export function Workbench() {
   }
 
   async function run(resolvedAppId?: string) {
+    if (analysisInFlight.current) return;
+    analysisInFlight.current = true;
     setProgressIndex(0);
     setRunning(true);
     setError("");
@@ -954,7 +997,12 @@ export function Workbench() {
       failureStage = "api_request";
       const response = await fetch("/api/analyze", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(publicConfig.inviteRequired
+            ? { "X-Invite-Code": inviteCode.trim() }
+            : {}),
+        },
         body: JSON.stringify({
           appUrl,
           goal,
@@ -1008,6 +1056,7 @@ export function Workbench() {
       );
       setError(cause instanceof Error ? cause.message : "运行失败。");
     } finally {
+      analysisInFlight.current = false;
       setRunning(false);
     }
   }
@@ -1182,11 +1231,27 @@ export function Workbench() {
                   />
                   <small>{goal.length} 个字符 · 会作为本次模型分析指令传入</small>
                 </label>
+                {publicConfig.inviteRequired && (
+                  <label className="field">
+                    <span>公开测试邀请码</span>
+                    <input
+                      type="password"
+                      value={inviteCode}
+                      onChange={(event) => setInviteCode(event.target.value)}
+                      disabled={running}
+                      autoComplete="off"
+                      placeholder="请输入邀请码"
+                    />
+                    <small>邀请码只用于本次请求，不会写入报告或浏览器历史记录。</small>
+                  </label>
+                )}
                 <div className="scope-controls">
                   <section className="review-count-control">
                     <div>
                       <span>评论数量上限</span>
-                      <small>系统会继续分页，直到满足数量、超出日期范围或达到 500 条上限。</small>
+                      <small>
+                        公开测试单次最多 {publicConfig.maxReviews} 条；每个网络地址每小时最多运行 {publicConfig.requestsPerIpHour} 次。
+                      </small>
                     </div>
                     <div className="number-stepper">
                       <button
@@ -1201,12 +1266,12 @@ export function Workbench() {
                         <input
                           type="number"
                           min="1"
-                          max="500"
+                          max={publicConfig.maxReviews}
                           value={reviewLimit}
                           onChange={(event) =>
                             setReviewLimit(
                               Math.min(
-                                500,
+                                publicConfig.maxReviews,
                                 Math.max(1, Math.floor(Number(event.target.value) || 1)),
                               ),
                             )
@@ -1219,8 +1284,14 @@ export function Workbench() {
                       <button
                         type="button"
                         aria-label="增加 50 条"
-                        onClick={() => setReviewLimit((value) => Math.min(500, value + 50))}
-                        disabled={running || reviewLimit >= 500}
+                        onClick={() =>
+                          setReviewLimit((value) =>
+                            Math.min(publicConfig.maxReviews, value + 50),
+                          )
+                        }
+                        disabled={
+                          running || reviewLimit >= publicConfig.maxReviews
+                        }
                       >
                         ＋
                       </button>
@@ -1270,7 +1341,14 @@ export function Workbench() {
             )}
 
             <div className="form-submit-row">
-              <button className="primary-action start-button" onClick={() => run()} disabled={running}>
+              <button
+                className="primary-action start-button"
+                onClick={() => run()}
+                disabled={
+                  running ||
+                  (publicConfig.inviteRequired && !inviteCode.trim())
+                }
+              >
                 <span>{running ? "分析运行中…" : "开始分析"}</span>
                 <b>→</b>
               </button>

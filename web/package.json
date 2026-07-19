@@ -9,7 +9,7 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "start": "vinext start",
-    "test": "pnpm run build && node --test tests/rendered-html.test.mjs && tsx --test tests/review-collection.test.mts",
+    "test": "pnpm run build && node --test tests/rendered-html.test.mjs tests/api-protection.test.mjs && tsx --test tests/review-collection.test.mts tests/public-guards.test.mts",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate"
   },

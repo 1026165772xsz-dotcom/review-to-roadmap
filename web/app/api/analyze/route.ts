@@ -15,6 +15,17 @@ import {
   validateAndRepairArtifacts,
 } from "../../lib/model";
 import type { Review, RunResult, Storefront } from "../../lib/pipeline-types";
+import {
+  type AnalysisGuardContext,
+  beginAnalysisGuard,
+  enforceInvite,
+  finishAnalysisGuard,
+  getPublicGuardConfig,
+  PublicGuardError,
+  recordAnalysisError,
+  recordModelFailure,
+  reserveModelBudget,
+} from "../../lib/public-guards";
 
 export const runtime = "nodejs";
 
@@ -58,7 +69,25 @@ function inferImportedStorefront(rows: unknown[]): Storefront {
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
+  const requestId = crypto.randomUUID();
+  let guardContext: AnalysisGuardContext | null = null;
+  let runOutcome: "completed" | "failed" = "failed";
+  let failureStage = "request";
   try {
+    const publicConfig = getPublicGuardConfig();
+    const contentLength = Number(request.headers.get("content-length") || 0);
+    if (contentLength > publicConfig.maxRequestBytes) {
+      return NextResponse.json(
+        {
+          error: "请求数据过大，请减少导入评论数量后重试。",
+          code: "REQUEST_TOO_LARGE",
+          requestId,
+        },
+        { status: 413 },
+      );
+    }
+    await enforceInvite(request);
+
     const input = (await request.json()) as {
       appUrl?: string;
       goal?: string;
@@ -77,6 +106,21 @@ export async function POST(request: Request) {
       browserAppName?: string;
       browserCollectionError?: string;
     };
+    const fingerprintSource = JSON.stringify(input);
+    if (
+      new TextEncoder().encode(fingerprintSource).byteLength >
+      publicConfig.maxRequestBytes
+    ) {
+      return NextResponse.json(
+        {
+          error: "请求数据过大，请减少导入评论数量后重试。",
+          code: "REQUEST_TOO_LARGE",
+          requestId,
+        },
+        { status: 413 },
+      );
+    }
+    failureStage = "scope";
     const goal = String(input.goal || "").trim();
     if (goal.length < 8) {
       return NextResponse.json(
@@ -99,7 +143,7 @@ export async function POST(request: Request) {
 
     const reviewLimit = Math.min(
       Math.max(Math.floor(Number(input.reviewLimit) || 50), 1),
-      500,
+      publicConfig.maxReviews,
     );
     const pageCap = 10;
     const warnings: string[] = [];
@@ -112,6 +156,12 @@ export async function POST(request: Request) {
     let storefront: Storefront = "us";
 
     if (Array.isArray(input.importedReviews) && input.importedReviews.length > 0) {
+      guardContext = await beginAnalysisGuard(
+        request,
+        requestId,
+        fingerprintSource,
+      );
+      failureStage = "import";
       sourceKind = "import";
       storefront = inferImportedStorefront(input.importedReviews);
       rawReviews = normalizeImportedReviews(input.importedReviews, storefront);
@@ -161,6 +211,12 @@ export async function POST(request: Request) {
         throw new Error("未能确定具体应用 ID。");
       }
 
+      guardContext = await beginAnalysisGuard(
+        request,
+        requestId,
+        fingerprintSource,
+      );
+      failureStage = "collection";
       const browserReviews = Array.isArray(input.browserCollectedReviews)
         ? input.browserCollectedReviews
         : [];
@@ -286,6 +342,11 @@ export async function POST(request: Request) {
     let revisions: RunResult["validation"]["revisions"] = [];
 
     try {
+      failureStage = "budget";
+      if (configured.apiKey) {
+        await reserveModelBudget(guardContext);
+      }
+      failureStage = "model";
       const generated = await generateArtifacts(goal, cleanedReviews);
       provider = generated.provider;
       model = generated.model;
@@ -302,6 +363,13 @@ export async function POST(request: Request) {
       modelMessage = "模型分析已完成，并通过确定性证据与关联校验。";
     } catch (error) {
       const message = error instanceof Error ? error.message : "未知模型错误";
+      if (error instanceof PublicGuardError) throw error;
+      if (message !== "AI_API_KEY_MISSING") {
+        await recordModelFailure(
+          guardContext,
+          message.includes("超时") ? "MODEL_TIMEOUT" : "MODEL_FAILURE",
+        );
+      }
       modelStatus = message === "AI_API_KEY_MISSING" ? "unavailable" : "failed";
       modelMessage =
         message === "AI_API_KEY_MISSING"
@@ -416,17 +484,49 @@ export async function POST(request: Request) {
       ],
     };
 
-    return NextResponse.json(result);
+    runOutcome = modelStatus === "failed" ? "failed" : "completed";
+    return NextResponse.json(result, {
+      headers: { "X-Request-Id": requestId },
+    });
   } catch (error) {
+    const status = error instanceof PublicGuardError ? error.status : 500;
+    const code =
+      error instanceof PublicGuardError
+        ? error.code
+        : error instanceof Error
+          ? error.name || "ANALYSIS_FAILURE"
+          : "ANALYSIS_FAILURE";
+    await recordAnalysisError(guardContext, failureStage, code, status);
     console.error(
       "Analyze pipeline failed",
       error instanceof Error
-        ? { name: error.name, message: error.message, stack: error.stack }
-        : { message: "Unknown pipeline error" },
+        ? {
+            requestId,
+            stage: failureStage,
+            name: error.name,
+            message: error.message,
+            stack: error.stack,
+          }
+        : { requestId, stage: failureStage, message: "Unknown pipeline error" },
     );
+    const headers: Record<string, string> = {
+      "X-Request-Id": requestId,
+    };
+    if (
+      error instanceof PublicGuardError &&
+      error.retryAfterSeconds !== undefined
+    ) {
+      headers["Retry-After"] = String(error.retryAfterSeconds);
+    }
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "运行失败。" },
-      { status: 500 },
+      {
+        error: error instanceof Error ? error.message : "运行失败。",
+        code,
+        requestId,
+      },
+      { status, headers },
     );
+  } finally {
+    await finishAnalysisGuard(guardContext, runOutcome);
   }
 }

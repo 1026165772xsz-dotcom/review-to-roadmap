@@ -1,0 +1,1 @@
+CREATE INDEX `error_events_created_at_idx` ON `error_events` (`created_at`);
