@@ -124,6 +124,8 @@ test("keeps runtime analysis generic and requires Chinese structured product out
   assert.match(hosting, /"d1":\s*"DB"/);
   assert.match(model, /modelMaxRetries/);
   assert.match(model, /modelTimeoutMs/);
+  assert.match(model, /event: "model_retry"/);
+  assert.match(model, /requestId/);
   assert.match(page, /analysisInFlight/);
   assert.match(page, /X-Invite-Code/);
   assert.match(page, /JSON \/ CSV/);

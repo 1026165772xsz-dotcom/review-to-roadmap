@@ -347,7 +347,7 @@ export async function POST(request: Request) {
         await reserveModelBudget(guardContext);
       }
       failureStage = "model";
-      const generated = await generateArtifacts(goal, cleanedReviews);
+      const generated = await generateArtifacts(goal, cleanedReviews, requestId);
       provider = generated.provider;
       model = generated.model;
       baseUrl = generated.baseUrl;

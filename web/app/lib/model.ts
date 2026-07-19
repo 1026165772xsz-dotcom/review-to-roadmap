@@ -421,12 +421,14 @@ async function postModel(
   url: string,
   apiKey: string,
   body: unknown,
+  requestId: string,
 ): Promise<Response> {
   const guardConfig = getPublicGuardConfig();
   const serializedBody = JSON.stringify(body);
   let lastFailure: unknown = null;
 
   for (let attempt = 0; attempt <= guardConfig.modelMaxRetries; attempt += 1) {
+    let retryReason = "unknown";
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -445,12 +447,14 @@ async function postModel(
         return response;
       }
       lastFailure = new Error(`HTTP ${response.status}`);
+      retryReason = `HTTP_${response.status}`;
     } catch (error) {
       lastFailure = error;
+      const timedOut =
+        error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      retryReason = timedOut ? "timeout" : "network_error";
       if (attempt === guardConfig.modelMaxRetries) {
-        const timedOut =
-          error instanceof Error &&
-          (error.name === "TimeoutError" || error.name === "AbortError");
         throw new Error(
           timedOut
             ? `模型调用超时（单次上限 ${guardConfig.modelTimeoutMs} ms）。`
@@ -460,6 +464,18 @@ async function postModel(
     }
 
     const backoffMs = 600 * 2 ** attempt + Math.floor(Math.random() * 200);
+    console.warn(
+      JSON.stringify({
+        event: "model_retry",
+        timestamp: new Date().toISOString(),
+        requestId,
+        attempt: attempt + 1,
+        nextAttempt: attempt + 2,
+        maxAttempts: guardConfig.modelMaxRetries + 1,
+        reason: retryReason,
+        backoffMs,
+      }),
+    );
     await new Promise((resolve) => setTimeout(resolve, backoffMs));
   }
 
@@ -488,6 +504,7 @@ function reviewInput(goal: string, reviews: Review[]) {
 export async function generateArtifacts(
   goal: string,
   reviews: Review[],
+  requestId: string,
 ): Promise<{
   artifacts: AnalysisArtifacts;
   provider: string;
@@ -517,6 +534,7 @@ export async function generateArtifacts(
           },
         },
       },
+      requestId,
     );
     if (!response.ok) {
       const detail = safeErrorDetail(await response.text(), config.apiKey);
@@ -555,7 +573,8 @@ export async function generateArtifacts(
           schema: MODEL_SCHEMA,
         },
       },
-    },
+      },
+    requestId,
   );
 
   if (response.status === 400 || response.status === 422) {
@@ -569,6 +588,7 @@ export async function generateArtifacts(
         temperature: 0.2,
         response_format: { type: "json_object" },
       },
+      requestId,
     );
   }
   if (!response.ok) {
