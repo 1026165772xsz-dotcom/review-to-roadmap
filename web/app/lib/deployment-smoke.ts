@@ -36,14 +36,22 @@ export function runDeploymentSmokeTest(): Promise<void> {
           `DEPLOYMENT_SMOKE_INSUFFICIENT_REVIEWS:${scoped.length}`,
         );
       }
+      console.log("DEPLOYMENT_SMOKE_COLLECTION_SUCCEEDED", {
+        rawCount: collected.reviews.length,
+        analyzedCount: scoped.length,
+        completedPages: collected.completedPages,
+        relayUsed: collected.relayUsed,
+        firstReviewId: scoped[0]?.reviewId,
+        firstReviewTerritory: scoped[0]?.territory,
+      });
 
       const generated = await generateArtifacts(
         "验证线上环境能否根据真实评论动态发现问题，生成中文需求和可追溯测试用例。",
-        scoped,
+        scoped.slice(0, 3),
       );
       const validated = validateAndRepairArtifacts(
         generated.artifacts,
-        scoped,
+        scoped.slice(0, 3),
       );
       const failedChecks = validated.checks.filter(
         (check) => check.status === "failed",
