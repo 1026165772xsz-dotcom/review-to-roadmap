@@ -3,6 +3,10 @@ import type {
   Review,
   Storefront,
 } from "./pipeline-types";
+import {
+  buildReviewFeedCandidates,
+  parseReviewFeedPayload,
+} from "./rss-transport";
 
 type LabelValue = { label?: unknown } | string | number | null | undefined;
 
@@ -160,34 +164,38 @@ export async function collectStorefrontReviews(
     dateTo: string;
     maxPages?: number;
   },
-): Promise<{ reviews: Review[]; completedPages: number; partial: boolean }> {
+): Promise<{
+  reviews: Review[];
+  completedPages: number;
+  partial: boolean;
+  relayUsed: boolean;
+}> {
   const reviews: Review[] = [];
   const seenPageSignatures = new Set<string>();
   let completedPages = 0;
   let partial = false;
+  let relayUsed = false;
   const maxPages = Math.min(Math.max(options.maxPages ?? 10, 1), 10);
   const fromTime = Date.parse(`${options.dateFrom}T00:00:00.000Z`);
   const toTime = Date.parse(`${options.dateTo}T23:59:59.999Z`);
 
   for (let page = 1; page <= maxPages; page += 1) {
-    const baseUrl =
-      `https://itunes.apple.com/${storefront}/rss/customerreviews/page=${page}/` +
-      `id=${appId}/sortby=mostrecent/json`;
-    const language = storefront === "us" ? "en" : "zh_CN";
-    const feedUrls = [
-      `${baseUrl}?cc=${storefront}&l=${encodeURIComponent(language)}`,
-      baseUrl,
-    ];
+    const feedCandidates = buildReviewFeedCandidates(
+      appId,
+      storefront,
+      page,
+    );
 
     let entries: RssEntry[] = [];
     let receivedSuccessfulResponse = false;
     let lastStatus: number | null = null;
+    let lastFailure = "";
 
-    for (const url of feedUrls) {
+    for (const candidate of feedCandidates) {
       let response: Response | null = null;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
-          response = await fetch(url, {
+          response = await fetch(candidate.url, {
             headers: {
               "User-Agent": "Review-Intelligence-Workbench/0.2",
               "Accept-Language":
@@ -197,29 +205,35 @@ export async function collectStorefrontReviews(
           });
           lastStatus = response.status;
           if (response.ok) break;
+          lastFailure = `HTTP ${response.status}`;
           if (response.status < 500 && response.status !== 429) break;
-        } catch {
+        } catch (cause) {
           response = null;
+          lastFailure =
+            cause instanceof Error ? cause.message : "网络请求失败";
         }
         await new Promise((resolve) => setTimeout(resolve, 350 * 2 ** attempt));
       }
 
       if (!response?.ok) continue;
-      receivedSuccessfulResponse = true;
-      const payload = (await response.json()) as {
-        feed?: { entry?: unknown };
-      };
-      entries = Array.isArray(payload.feed?.entry)
-        ? (payload.feed.entry as RssEntry[])
-        : [];
-      if (entries.length > 0) break;
+      try {
+        entries = parseReviewFeedPayload(await response.text()) as RssEntry[];
+        receivedSuccessfulResponse = true;
+        if (entries.length > 0) {
+          relayUsed ||= candidate.transport === "allorigins_relay";
+          break;
+        }
+      } catch (cause) {
+        lastFailure =
+          cause instanceof Error ? cause.message : "RSS 结构校验失败";
+      }
     }
 
     if (!receivedSuccessfulResponse) {
       partial = reviews.length > 0;
       if (reviews.length === 0) {
         throw new Error(
-          `${storefront === "us" ? "美国区" : "中国区"}评论收集失败（第 ${page} 页${lastStatus ? `，HTTP ${lastStatus}` : ""}）。`,
+          `${storefront === "us" ? "美国区" : "中国区"}评论收集失败（第 ${page} 页${lastStatus ? `，HTTP ${lastStatus}` : ""}${lastFailure ? `，${lastFailure}` : ""}）。`,
         );
       }
       break;
@@ -256,7 +270,7 @@ export async function collectStorefrontReviews(
     }
   }
 
-  return { reviews, completedPages, partial };
+  return { reviews, completedPages, partial, relayUsed };
 }
 
 function textFingerprint(review: Review): string {

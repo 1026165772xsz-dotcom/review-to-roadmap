@@ -69,7 +69,11 @@ export async function POST(request: Request) {
       datasetName?: string;
       resolvedAppId?: string;
       browserCollectedReviews?: unknown[];
-      browserCollection?: { pages?: number; partial?: boolean };
+      browserCollection?: {
+        pages?: number;
+        partial?: boolean;
+        relayUsed?: boolean;
+      };
       browserAppName?: string;
       browserCollectionError?: string;
     };
@@ -178,6 +182,11 @@ export async function POST(request: Request) {
         warnings.push(
           "评论由当前浏览器直接从 Apple RSS 收集后提交给分析服务；这是为避免云端网络出口被 Apple 拒绝而启用的真实数据通道。",
         );
+        if (input.browserCollection?.relayUsed) {
+          warnings.push(
+            "本次通过 AllOrigins 转发公开的 Apple RSS 地址；评论内容仍来自 Apple 官方 RSS。第三方转发服务的可用性属于本次数据限制，未向其发送分析目标、模型密钥或其他私密数据。",
+          );
+        }
       } else {
         try {
           const collected = await collectStorefrontReviews(appId, storefront, {
@@ -189,6 +198,11 @@ export async function POST(request: Request) {
           rawReviews = collected.reviews;
           completedPages = collected.completedPages;
           partial = collected.partial;
+          if (collected.relayUsed) {
+            warnings.push(
+              "Apple 拒绝了当前云端出口的 RSS 直连请求，本次通过 AllOrigins 转发公开的 Apple RSS 地址后完成收集；评论内容仍来自 Apple 官方 RSS。第三方转发服务的可用性属于本次数据限制，未向其发送分析目标、模型密钥或其他私密数据。",
+            );
+          }
         } catch (cause) {
           const serverMessage =
             cause instanceof Error ? cause.message : "云端 Apple 收集失败。";

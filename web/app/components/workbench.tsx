@@ -10,6 +10,10 @@ import type {
   Storefront,
   TestCase,
 } from "../lib/pipeline-types";
+import {
+  buildReviewFeedCandidates,
+  parseReviewFeedPayload,
+} from "../lib/rss-transport";
 
 const EXAMPLE_URL =
   "https://apps.apple.com/us/app/workout-for-women-home-gym/id839285684";
@@ -142,6 +146,7 @@ async function collectReviewsInBrowser(
   pages: number;
   partial: boolean;
   appName: string;
+  relayUsed: boolean;
 }> {
   const parsed = new URL(appUrl);
   const storefront = parsed.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
@@ -159,38 +164,43 @@ async function collectReviewsInBrowser(
   const toTime = Date.parse(`${dateTo}T23:59:59.999Z`);
   let pages = 0;
   let partial = false;
+  let relayUsed = false;
 
   for (let page = 1; page <= 10; page += 1) {
-    const baseUrl =
-      `https://itunes.apple.com/${storefront}/rss/customerreviews/page=${page}/` +
-      `id=${appId}/sortby=mostrecent/json`;
-    const language = storefront === "us" ? "en" : "zh_CN";
-    const feedUrls = [
-      `${baseUrl}?cc=${storefront}&l=${encodeURIComponent(language)}`,
-      baseUrl,
-    ];
+    const feedCandidates = buildReviewFeedCandidates(
+      appId,
+      storefront,
+      page,
+    );
     let entries: Array<Record<string, unknown>> = [];
     let receivedSuccessfulResponse = false;
     let lastStatus: number | null = null;
 
-    for (const url of feedUrls) {
-      const response = await fetch(url, {
-        headers: {
-          "Accept-Language":
-            storefront === "us" ? "en-US,en;q=0.9" : "zh-CN,zh;q=0.9",
-        },
-        signal: AbortSignal.timeout(20_000),
-      });
+    for (const candidate of feedCandidates) {
+      let response: Response;
+      try {
+        response = await fetch(candidate.url, {
+          headers: {
+            "Accept-Language":
+              storefront === "us" ? "en-US,en;q=0.9" : "zh-CN,zh;q=0.9",
+          },
+          signal: AbortSignal.timeout(20_000),
+        });
+      } catch {
+        continue;
+      }
       lastStatus = response.status;
       if (!response.ok) continue;
-      receivedSuccessfulResponse = true;
-      const payload = (await response.json()) as {
-        feed?: { entry?: unknown };
-      };
-      entries = Array.isArray(payload.feed?.entry)
-        ? (payload.feed.entry as Array<Record<string, unknown>>)
-        : [];
-      if (entries.length > 0) break;
+      try {
+        entries = parseReviewFeedPayload(await response.text());
+        receivedSuccessfulResponse = true;
+        if (entries.length > 0) {
+          relayUsed ||= candidate.transport === "allorigins_relay";
+          break;
+        }
+      } catch {
+        // Try the next deterministic transport candidate.
+      }
     }
 
     if (!receivedSuccessfulResponse) {
@@ -265,7 +275,7 @@ async function collectReviewsInBrowser(
     // The report can retain the App ID if optional name lookup fails.
   }
 
-  return { reviews, pages, partial, appName };
+  return { reviews, pages, partial, appName, relayUsed };
 }
 
 function formatDate(value: string) {
@@ -959,6 +969,7 @@ export function Workbench() {
             ? {
                 pages: browserCollection.pages,
                 partial: browserCollection.partial,
+                relayUsed: browserCollection.relayUsed,
               }
             : undefined,
           browserAppName: browserCollection?.appName,

@@ -37,14 +37,16 @@ test("server-renders the focused analysis home page", async () => {
 });
 
 test("keeps runtime analysis generic and requires Chinese structured product output", async () => {
-  const [page, styles, model, reviews, route, packageJson] = await Promise.all([
+  const [page, styles, model, reviews, rssTransport, route, packageJson] =
+    await Promise.all([
     readFile(new URL("../app/components/workbench.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
     readFile(new URL("../app/lib/model.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/lib/reviews.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/lib/rss-transport.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/analyze/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
-  ]);
+    ]);
 
   await assert.rejects(
     access(new URL("../app/_sites-preview/SkeletonPreview.tsx", import.meta.url)),
@@ -68,10 +70,15 @@ test("keeps runtime analysis generic and requires Chinese structured product out
   assert.match(reviews, /oldestPageTime < fromTime/);
   assert.match(reviews, /filterReviewsForScope/);
   assert.match(
-    reviews,
+    rssTransport,
     /\?cc=\$\{storefront\}&l=\$\{encodeURIComponent\(language\)\}/,
   );
-  assert.match(reviews, /itunes\.apple\.com\/\$\{storefront\}\/rss\/customerreviews/);
+  assert.match(
+    rssTransport,
+    /itunes\.apple\.com\/\$\{storefront\}\/rss\/customerreviews/,
+  );
+  assert.match(rssTransport, /api\.allorigins\.win\/raw\?url=/);
+  assert.match(reviews, /relayUsed/);
   assert.match(reviews, /country=\$\{storefront\}/);
   assert.match(route, /reference\.storefront/);
   assert.match(route, /APP_SELECTION_REQUIRED/);
@@ -93,10 +100,8 @@ test("keeps runtime analysis generic and requires Chinese structured product out
   assert.match(page, /calendar-modal-layer/);
   assert.match(page, /aria-modal="true"/);
   assert.match(page, /if \(!imported\?\.length\)/);
-  assert.match(
-    page,
-    /\?cc=\$\{storefront\}&l=\$\{encodeURIComponent\(language\)\}/,
-  );
+  assert.match(page, /buildReviewFeedCandidates/);
+  assert.match(page, /relayUsed/);
   assert.doesNotMatch(page, /if \(!imported\.length\)/);
   assert.match(styles, /\.calendar-modal-layer\s*\{[\s\S]*position:\s*fixed/);
   assert.doesNotMatch(page, /收集页数/);
