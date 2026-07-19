@@ -67,6 +67,10 @@ test("keeps runtime analysis generic and requires Chinese structured product out
   assert.match(reviews, /inRangeCount >= options\.reviewLimit/);
   assert.match(reviews, /oldestPageTime < fromTime/);
   assert.match(reviews, /filterReviewsForScope/);
+  assert.match(
+    reviews,
+    /\?cc=\$\{storefront\}&l=\$\{encodeURIComponent\(language\)\}/,
+  );
   assert.match(reviews, /itunes\.apple\.com\/\$\{storefront\}\/rss\/customerreviews/);
   assert.match(reviews, /country=\$\{storefront\}/);
   assert.match(route, /reference\.storefront/);
@@ -89,6 +93,10 @@ test("keeps runtime analysis generic and requires Chinese structured product out
   assert.match(page, /calendar-modal-layer/);
   assert.match(page, /aria-modal="true"/);
   assert.match(page, /if \(!imported\?\.length\)/);
+  assert.match(
+    page,
+    /\?cc=\$\{storefront\}&l=\$\{encodeURIComponent\(language\)\}/,
+  );
   assert.doesNotMatch(page, /if \(!imported\.length\)/);
   assert.match(styles, /\.calendar-modal-layer\s*\{[\s\S]*position:\s*fixed/);
   assert.doesNotMatch(page, /收集页数/);

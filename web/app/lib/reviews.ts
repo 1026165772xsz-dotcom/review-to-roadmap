@@ -170,39 +170,61 @@ export async function collectStorefrontReviews(
   const toTime = Date.parse(`${options.dateTo}T23:59:59.999Z`);
 
   for (let page = 1; page <= maxPages; page += 1) {
-    const url =
+    const baseUrl =
       `https://itunes.apple.com/${storefront}/rss/customerreviews/page=${page}/` +
       `id=${appId}/sortby=mostrecent/json`;
+    const language = storefront === "us" ? "en" : "zh_CN";
+    const feedUrls = [
+      `${baseUrl}?cc=${storefront}&l=${encodeURIComponent(language)}`,
+      baseUrl,
+    ];
 
-    let response: Response | null = null;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      try {
-        response = await fetch(url, {
-          headers: { "User-Agent": "Review-Intelligence-Workbench/0.2" },
-          signal: AbortSignal.timeout(20_000),
-        });
-        if (response.ok) break;
-        if (response.status < 500 && response.status !== 429) break;
-      } catch {
-        response = null;
+    let entries: RssEntry[] = [];
+    let receivedSuccessfulResponse = false;
+    let lastStatus: number | null = null;
+
+    for (const url of feedUrls) {
+      let response: Response | null = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          response = await fetch(url, {
+            headers: {
+              "User-Agent": "Review-Intelligence-Workbench/0.2",
+              "Accept-Language":
+                storefront === "us" ? "en-US,en;q=0.9" : "zh-CN,zh;q=0.9",
+            },
+            signal: AbortSignal.timeout(20_000),
+          });
+          lastStatus = response.status;
+          if (response.ok) break;
+          if (response.status < 500 && response.status !== 429) break;
+        } catch {
+          response = null;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 350 * 2 ** attempt));
       }
-      await new Promise((resolve) => setTimeout(resolve, 350 * 2 ** attempt));
+
+      if (!response?.ok) continue;
+      receivedSuccessfulResponse = true;
+      const payload = (await response.json()) as {
+        feed?: { entry?: unknown };
+      };
+      entries = Array.isArray(payload.feed?.entry)
+        ? (payload.feed.entry as RssEntry[])
+        : [];
+      if (entries.length > 0) break;
     }
 
-    if (!response?.ok) {
+    if (!receivedSuccessfulResponse) {
       partial = reviews.length > 0;
       if (reviews.length === 0) {
         throw new Error(
-          `${storefront === "us" ? "美国区" : "中国区"}评论收集失败（第 ${page} 页）。`,
+          `${storefront === "us" ? "美国区" : "中国区"}评论收集失败（第 ${page} 页${lastStatus ? `，HTTP ${lastStatus}` : ""}）。`,
         );
       }
       break;
     }
 
-    const payload = (await response.json()) as { feed?: { entry?: unknown } };
-    const entries = Array.isArray(payload.feed?.entry)
-      ? (payload.feed.entry as RssEntry[])
-      : [];
     const pageReviews = entries
       .map((entry) => normalizeRssEntry(entry, appId, storefront))
       .filter((review): review is Review => Boolean(review));

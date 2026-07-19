@@ -161,25 +161,48 @@ async function collectReviewsInBrowser(
   let partial = false;
 
   for (let page = 1; page <= 10; page += 1) {
-    const response = await fetch(
+    const baseUrl =
       `https://itunes.apple.com/${storefront}/rss/customerreviews/page=${page}/` +
-        `id=${appId}/sortby=mostrecent/json`,
-      { signal: AbortSignal.timeout(20_000) },
-    );
-    if (!response.ok) {
+      `id=${appId}/sortby=mostrecent/json`;
+    const language = storefront === "us" ? "en" : "zh_CN";
+    const feedUrls = [
+      `${baseUrl}?cc=${storefront}&l=${encodeURIComponent(language)}`,
+      baseUrl,
+    ];
+    let entries: Array<Record<string, unknown>> = [];
+    let receivedSuccessfulResponse = false;
+    let lastStatus: number | null = null;
+
+    for (const url of feedUrls) {
+      const response = await fetch(url, {
+        headers: {
+          "Accept-Language":
+            storefront === "us" ? "en-US,en;q=0.9" : "zh-CN,zh;q=0.9",
+        },
+        signal: AbortSignal.timeout(20_000),
+      });
+      lastStatus = response.status;
+      if (!response.ok) continue;
+      receivedSuccessfulResponse = true;
+      const payload = (await response.json()) as {
+        feed?: { entry?: unknown };
+      };
+      entries = Array.isArray(payload.feed?.entry)
+        ? (payload.feed.entry as Array<Record<string, unknown>>)
+        : [];
+      if (entries.length > 0) break;
+    }
+
+    if (!receivedSuccessfulResponse) {
       if (!reviews.length) {
-        throw new Error(`Apple RSS 返回 HTTP ${response.status}。`);
+        throw new Error(
+          `Apple RSS 请求失败${lastStatus ? `（HTTP ${lastStatus}）` : ""}。`,
+        );
       }
       partial = true;
       break;
     }
 
-    const payload = (await response.json()) as {
-      feed?: { entry?: unknown };
-    };
-    const entries = Array.isArray(payload.feed?.entry)
-      ? (payload.feed.entry as Array<Record<string, unknown>>)
-      : [];
     const pageReviews = entries
       .map((entry): Review | null => {
         const reviewId = appleLabel(entry.id as AppleLabel);
