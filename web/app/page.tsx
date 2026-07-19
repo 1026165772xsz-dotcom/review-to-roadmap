@@ -1,9 +1,5 @@
 import { Workbench } from "./components/workbench";
-import { runDeploymentSmokeTest } from "./lib/deployment-smoke";
 
-export default async function Home() {
-  if (process.env.DEPLOYMENT_SMOKE_TEST) {
-    await runDeploymentSmokeTest();
-  }
+export default function Home() {
   return <Workbench />;
 }
