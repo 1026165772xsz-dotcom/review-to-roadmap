@@ -261,6 +261,154 @@ function parseJsonArtifacts(text: string): AnalysisArtifacts {
   return JSON.parse(candidate) as AnalysisArtifacts;
 }
 
+function normalizeArtifactsShape(input: unknown): {
+  artifacts: AnalysisArtifacts;
+  repairs: number;
+} {
+  let repairs = 0;
+  const record = (value: unknown): Record<string, unknown> => {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      return value as Record<string, unknown>;
+    }
+    repairs += 1;
+    return {};
+  };
+  const array = (value: unknown): unknown[] => {
+    if (Array.isArray(value)) return value;
+    repairs += 1;
+    return [];
+  };
+  const string = (value: unknown): string => {
+    if (typeof value === "string") return value;
+    repairs += 1;
+    return "";
+  };
+  const strings = (value: unknown): string[] =>
+    array(value)
+      .filter((item) => {
+        const valid = typeof item === "string";
+        if (!valid) repairs += 1;
+        return valid;
+      })
+      .map((item) => item as string);
+
+  const root = record(input);
+  const themes = array(root.themes).flatMap((value) => {
+    const item = record(value);
+    if (!Object.keys(item).length) return [];
+    return [
+      {
+        id: string(item.id),
+        label: string(item.label),
+        summary: string(item.summary),
+        reviewIds: strings(item.reviewIds),
+      },
+    ];
+  });
+  const findings = array(root.findings).flatMap((value) => {
+    const item = record(value);
+    if (!Object.keys(item).length) return [];
+    const confidence = ["low", "medium", "high"].includes(
+      String(item.confidence),
+    )
+      ? (item.confidence as Finding["confidence"])
+      : "low";
+    if (confidence !== item.confidence) repairs += 1;
+    const supportCount = Number(item.supportCount);
+    if (!Number.isInteger(supportCount) || supportCount < 0) repairs += 1;
+    return [
+      {
+        id: string(item.id),
+        title: string(item.title),
+        statement: string(item.statement),
+        evidenceReviewIds: strings(item.evidenceReviewIds),
+        contradictoryReviewIds: strings(item.contradictoryReviewIds),
+        supportCount:
+          Number.isInteger(supportCount) && supportCount >= 0
+            ? supportCount
+            : 0,
+        confidence,
+        uncertainty:
+          typeof item.uncertainty === "string"
+            ? item.uncertainty
+            : "模型未提供不确定性说明。",
+      },
+    ];
+  });
+  const requirements = array(root.requirements).flatMap((value) => {
+    const item = record(value);
+    if (!Object.keys(item).length) return [];
+    const priority = ["P0", "P1", "P2"].includes(String(item.priority))
+      ? (item.priority as Requirement["priority"])
+      : "P2";
+    if (priority !== item.priority) repairs += 1;
+    return [
+      {
+        id: string(item.id),
+        title: string(item.title),
+        description: string(item.description),
+        userProblem: string(item.userProblem),
+        analysis: string(item.analysis),
+        solution: string(item.solution),
+        inScope: strings(item.inScope),
+        outOfScope: strings(item.outOfScope),
+        priority,
+        release: string(item.release),
+        findingIds: strings(item.findingIds),
+        reviewIds: strings(item.reviewIds),
+        acceptanceCriteria: strings(item.acceptanceCriteria),
+      },
+    ];
+  });
+  const testTypes: TestCase["type"][] = [
+    "positive",
+    "negative",
+    "boundary",
+    "failure",
+    "accessibility",
+    "analytics",
+  ];
+  const testCases = array(root.testCases).flatMap((value) => {
+    const item = record(value);
+    if (!Object.keys(item).length) return [];
+    const type = testTypes.includes(item.type as TestCase["type"])
+      ? (item.type as TestCase["type"])
+      : "failure";
+    if (type !== item.type) repairs += 1;
+    return [
+      {
+        id: string(item.id),
+        title: string(item.title),
+        type,
+        requirementIds: strings(item.requirementIds),
+        reviewIds: strings(item.reviewIds),
+        preconditions: strings(item.preconditions),
+        steps: strings(item.steps),
+        expectedResult: string(item.expectedResult),
+      },
+    ];
+  });
+  const prdSource = record(root.prd);
+
+  return {
+    artifacts: {
+      themes,
+      findings,
+      requirements,
+      prd: {
+        title: string(prdSource.title),
+        problem: string(prdSource.problem),
+        goals: strings(prdSource.goals),
+        nonGoals: strings(prdSource.nonGoals),
+        risks: strings(prdSource.risks),
+        openQuestions: strings(prdSource.openQuestions),
+      },
+      testCases,
+    },
+    repairs,
+  };
+}
+
 function safeErrorDetail(detail: string, apiKey: string): string {
   return detail
     .replaceAll(apiKey, "[REDACTED]")
@@ -414,7 +562,7 @@ export async function generateArtifacts(
 }
 
 export function validateAndRepairArtifacts(
-  source: AnalysisArtifacts,
+  sourceInput: AnalysisArtifacts,
   reviews: Review[],
 ): {
   artifacts: AnalysisArtifacts;
@@ -430,6 +578,8 @@ export function validateAndRepairArtifacts(
     detail: string;
   }>;
 } {
+  const normalized = normalizeArtifactsShape(sourceInput);
+  const source = normalized.artifacts;
   const reviewIds = new Set(reviews.map((review) => review.reviewId));
   let invalidThemeLinks = 0;
   const themes = source.themes.map((theme, index) => ({
@@ -589,6 +739,18 @@ export function validateAndRepairArtifacts(
   ];
 
   const revisions = [
+    {
+      id: "REV-000",
+      action:
+        normalized.repairs > 0
+          ? ("corrected" as const)
+          : ("retained" as const),
+      artifact: "run" as const,
+      detail:
+        normalized.repairs > 0
+          ? `模型输出包含 ${normalized.repairs} 个空值或类型不符字段；已按严格结构修正，未补造产品结论。`
+          : "模型输出字段类型符合运行时结构要求。",
+    },
     {
       id: "REV-001",
       action:

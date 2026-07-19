@@ -1057,7 +1057,7 @@ export function Workbench() {
             {error && (
               <section className="error-banner" role="alert">
                 <span>!</span>
-                <div><b>本次分析未完成</b><p>{error}</p><small>请检查输入或模型配置后重试。</small></div>
+                <div><b>本次分析未完成</b><p>{error}</p><small>系统已停止本次运行，未生成或补造结论。请根据上方错误调整后重试。</small></div>
               </section>
             )}
 
