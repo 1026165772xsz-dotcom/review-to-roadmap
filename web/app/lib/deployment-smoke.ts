@@ -11,8 +11,83 @@ import {
   buildReviewFeedCandidates,
   parseReviewFeedPayload,
 } from "./rss-transport";
+import type { Review } from "./pipeline-types";
 
 let smokePromise: Promise<void> | null = null;
+
+function reviewsFromAppStorePage(html: string): Review[] {
+  const marker = '{"$kind":"Review"';
+  const reviews: Review[] = [];
+  let searchFrom = 0;
+
+  while (reviews.length < 3) {
+    const start = html.indexOf(marker, searchFrom);
+    if (start < 0) break;
+    let depth = 0;
+    let quoted = false;
+    let escaped = false;
+    let end = -1;
+
+    for (let index = start; index < html.length; index += 1) {
+      const char = html[index];
+      if (quoted) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === '"') quoted = false;
+        continue;
+      }
+      if (char === '"') quoted = true;
+      else if (char === "{") depth += 1;
+      else if (char === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          end = index + 1;
+          break;
+        }
+      }
+    }
+
+    searchFrom = start + marker.length;
+    if (end < 0) continue;
+    try {
+      const item = JSON.parse(html.slice(start, end)) as {
+        id?: unknown;
+        title?: unknown;
+        date?: unknown;
+        contents?: unknown;
+        rating?: unknown;
+        reviewerName?: unknown;
+      };
+      const rating = Number(item.rating);
+      const id = String(item.id ?? "");
+      const date = String(item.date ?? "");
+      if (
+        id &&
+        Number.isInteger(rating) &&
+        rating >= 1 &&
+        rating <= 5 &&
+        !Number.isNaN(Date.parse(date))
+      ) {
+        reviews.push({
+          reviewId: `appstore-page:${id}`,
+          author: String(item.reviewerName ?? "Anonymous"),
+          rating,
+          version: "unknown",
+          title: String(item.title ?? ""),
+          body: String(item.contents ?? ""),
+          date,
+          territory: "US",
+          sourceUrl:
+            "https://apps.apple.com/us/app/id839285684?see-all=reviews",
+        });
+      }
+    } catch {
+      // Continue scanning the Apple-provided structured page data.
+    }
+  }
+
+  return reviews;
+}
 
 export function runDeploymentSmokeTest(): Promise<void> {
   if (!smokePromise) {
@@ -21,6 +96,68 @@ export function runDeploymentSmokeTest(): Promise<void> {
       console.log("DEPLOYMENT_SMOKE_STARTED", {
         target: "apple-us-rss-and-model",
       });
+      if (process.env.DEPLOYMENT_SMOKE_TEST === "model") {
+        const pageResponse = await fetch(
+          "https://apps.apple.com/us/app/id839285684?see-all=reviews",
+          {
+            headers: {
+              "User-Agent": "Mozilla/5.0 Review-Intelligence-Smoke-Test",
+              "Accept-Language": "en-US,en;q=0.9",
+            },
+            signal: AbortSignal.timeout(10_000),
+          },
+        );
+        const pageBody = await pageResponse.text();
+        const pageReviews = reviewsFromAppStorePage(pageBody);
+        console.log("DEPLOYMENT_SMOKE_MODEL_INPUT", {
+          pageStatus: pageResponse.status,
+          bodyLength: pageBody.length,
+          reviewCount: pageReviews.length,
+          reviewIds: pageReviews.map((review) => review.reviewId),
+        });
+        if (!pageResponse.ok || pageReviews.length < 3) {
+          throw new Error(
+            `DEPLOYMENT_SMOKE_PAGE_INPUT_FAILED:${pageResponse.status}:${pageReviews.length}`,
+          );
+        }
+
+        const generated = await generateArtifacts(
+          "验证线上模型能否根据真实评论动态发现问题，生成中文需求和可追溯测试用例。",
+          pageReviews,
+        );
+        const validated = validateAndRepairArtifacts(
+          generated.artifacts,
+          pageReviews,
+        );
+        const failedChecks = validated.checks.filter(
+          (check) => check.status === "failed",
+        );
+        console.log("DEPLOYMENT_SMOKE_MODEL_SUCCEEDED", {
+          provider: generated.provider,
+          model: generated.model,
+          structuredOutput: generated.structuredOutput,
+          themes: validated.artifacts.themes.length,
+          findings: validated.artifacts.findings.length,
+          requirements: validated.artifacts.requirements.length,
+          testCases: validated.artifacts.testCases.length,
+          failedChecks: failedChecks.length,
+          durationMs: Date.now() - startedAt,
+        });
+        if (
+          failedChecks.length ||
+          !validated.artifacts.findings.length ||
+          !validated.artifacts.requirements.length ||
+          !validated.artifacts.testCases.length
+        ) {
+          throw new Error(
+            `DEPLOYMENT_SMOKE_MODEL_VALIDATION_FAILED:${failedChecks
+              .map((check) => check.name)
+              .join(",")}`,
+          );
+        }
+        return;
+      }
+
       for (const candidate of buildReviewFeedCandidates(
         "839285684",
         "us",
