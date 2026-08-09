@@ -45,7 +45,7 @@ function usdSetting(key: string, fallback: number): number {
 export function getPublicGuardConfig(): PublicGuardConfig {
   return {
     enabled: process.env.PUBLIC_GUARDS_ENABLED === "true",
-    maxReviews: integerSetting("PUBLIC_MAX_REVIEWS", 100, 3, 500),
+    maxReviews: integerSetting("PUBLIC_MAX_REVIEWS", 1000, 3, 1000),
     requestsPerIpHour: integerSetting(
       "PUBLIC_IP_REQUESTS_PER_HOUR",
       3,

@@ -3,14 +3,23 @@ import type {
   Finding,
   Requirement,
   Review,
+  ReviewRelevanceDecision,
   TestCase,
+  VersionInsight,
 } from "./pipeline-types";
 import { getPublicGuardConfig } from "./public-guard-config";
 
 const MODEL_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["themes", "findings", "requirements", "prd", "testCases"],
+  required: [
+    "themes",
+    "findings",
+    "requirements",
+    "prd",
+    "testCases",
+    "versionInsights",
+  ],
   properties: {
     themes: {
       type: "array",
@@ -140,8 +149,72 @@ const MODEL_SCHEMA = {
         },
       },
     },
+    versionInsights: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "version",
+          "summary",
+          "reviewIds",
+          "positiveReviewIds",
+          "negativeReviewIds",
+          "strengths",
+          "weaknesses",
+          "persistentIssues",
+          "uncertainty",
+        ],
+        properties: {
+          version: { type: "string" },
+          summary: { type: "string" },
+          reviewIds: { type: "array", items: { type: "string" } },
+          positiveReviewIds: { type: "array", items: { type: "string" } },
+          negativeReviewIds: { type: "array", items: { type: "string" } },
+          strengths: { type: "array", items: { type: "string" } },
+          weaknesses: { type: "array", items: { type: "string" } },
+          persistentIssues: { type: "array", items: { type: "string" } },
+          uncertainty: { type: "string" },
+        },
+      },
+    },
   },
 } as const;
+
+const RELEVANCE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["decisions"],
+  properties: {
+    decisions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["reviewId", "status", "reason", "confidence"],
+        properties: {
+          reviewId: { type: "string" },
+          status: {
+            type: "string",
+            enum: ["relevant", "uncertain", "irrelevant", "spam"],
+          },
+          reason: { type: "string" },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+        },
+      },
+    },
+  },
+} as const;
+
+const RELEVANCE_INSTRUCTIONS = `你是应用商店评论数据清洗审核员。根据应用名称、分析目标和整批评论的共同语境，逐条判断评论是否与该应用相关。
+
+分类标准：
+- relevant：包含任何与应用功能、内容、价格、订阅、性能、客服、运营、体验或品牌有关的信息；短评、差评、情绪化表达、讽刺、评分与文本矛盾都不能仅因此删除。
+- uncertain：上下文不足，无法可靠判断。必须保留给人工复核。
+- irrelevant：内容明确谈论其他产品、社会话题或完全无关事项，且没有任何本应用反馈。
+- spam：广告引流、联系方式刷屏、机械灌水或协调式推广，且没有可用的本应用反馈。
+
+采用保守策略。只在证据明确时标记 irrelevant 或 spam；混合内容只要含有本应用反馈就标记 relevant。不得根据观点正负、评分高低或语言风格删除评论。reason 使用简体中文且说明判断依据。必须为每个输入 reviewId 返回且只返回一项判断。只返回符合 JSON Schema 的 JSON。`;
 
 const INSTRUCTIONS = `你是一名以用户证据为基础的资深产品分析师。
 请根据输入的评论和分析目标动态发现主题，不得使用预设的应用分类法、固定关键词映射或硬编码的问题清单。
@@ -157,6 +230,7 @@ const INSTRUCTIONS = `你是一名以用户证据为基础的资深产品分析�
 - 每项需求必须按“用户问题 → 需求分析 → 解决方案”组织，并分别说明范围内、范围外、优先级和版本。
 - 每项需求必须关联发现和评论；每个测试用例必须关联需求和来源评论，并验证验收标准。
 - 如范围过大，请拆分为多个可交付版本。
+- 按评论中真实存在的 version 分组生成 versionInsights。总结各版本收到的正负反馈、做得好的地方、做得不好的地方，以及跨版本持续被诟病的问题；不得把评论推断写成官方更新说明。每条判断必须关联该版本的真实 reviewIds，并说明样本不足或版本缺失造成的不确定性。
 
 ID 使用 THM-、FND-、REQ-、TC- 前缀。只返回符合给定 JSON Schema 的 JSON。`;
 
@@ -389,6 +463,23 @@ function normalizeArtifactsShape(input: unknown): {
       },
     ];
   });
+  const versionInsights = array(root.versionInsights).flatMap((value) => {
+    const item = record(value);
+    if (!Object.keys(item).length) return [];
+    return [
+      {
+        version: string(item.version),
+        summary: string(item.summary),
+        reviewIds: strings(item.reviewIds),
+        positiveReviewIds: strings(item.positiveReviewIds),
+        negativeReviewIds: strings(item.negativeReviewIds),
+        strengths: strings(item.strengths),
+        weaknesses: strings(item.weaknesses),
+        persistentIssues: strings(item.persistentIssues),
+        uncertainty: string(item.uncertainty),
+      },
+    ];
+  });
   const prdSource = record(root.prd);
 
   return {
@@ -405,6 +496,7 @@ function normalizeArtifactsShape(input: unknown): {
         openQuestions: strings(prdSource.openQuestions),
       },
       testCases,
+      versionInsights,
     },
     repairs,
   };
@@ -489,7 +581,7 @@ async function postModel(
 function reviewInput(goal: string, reviews: Review[]) {
   return {
     analysisGoal: goal,
-    reviews: reviews.slice(0, 120).map((review) => ({
+    reviews: reviews.slice(0, 1000).map((review) => ({
       reviewId: review.reviewId,
       rating: review.rating,
       version: review.version,
@@ -499,6 +591,197 @@ function reviewInput(goal: string, reviews: Review[]) {
       body: review.body,
     })),
   };
+}
+
+function relevanceInput(
+  appName: string,
+  goal: string,
+  reviews: Review[],
+) {
+  return {
+    appName,
+    analysisGoal: goal,
+    reviews: reviews.slice(0, 1000).map((review) => ({
+      reviewId: review.reviewId,
+      rating: review.rating,
+      version: review.version,
+      territory: review.territory,
+      title: review.title,
+      body: review.body,
+    })),
+  };
+}
+
+function normalizeRelevanceDecisions(
+  input: unknown,
+  reviews: Review[],
+): ReviewRelevanceDecision[] {
+  const source =
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as { decisions?: unknown }).decisions
+      : null;
+  const items = Array.isArray(source) ? source : [];
+  const validIds = new Set(reviews.map((review) => review.reviewId));
+  const allowedStatuses = new Set([
+    "relevant",
+    "uncertain",
+    "irrelevant",
+    "spam",
+  ]);
+  const byId = new Map<string, ReviewRelevanceDecision>();
+
+  for (const value of items) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const item = value as Record<string, unknown>;
+    const reviewId = String(item.reviewId ?? "").trim();
+    if (!validIds.has(reviewId) || byId.has(reviewId)) continue;
+    const status = allowedStatuses.has(String(item.status))
+      ? (String(item.status) as ReviewRelevanceDecision["status"])
+      : "uncertain";
+    const confidenceValue = Number(item.confidence);
+    const confidence = Number.isFinite(confidenceValue)
+      ? Math.min(Math.max(confidenceValue, 0), 1)
+      : 0;
+    byId.set(reviewId, {
+      reviewId,
+      status,
+      reason:
+        String(item.reason ?? "").trim() ||
+        "模型未提供充分判断依据，保留给人工复核。",
+      confidence,
+      method: "model",
+    });
+  }
+
+  return reviews.map(
+    (review) =>
+      byId.get(review.reviewId) ?? {
+        reviewId: review.reviewId,
+        status: "uncertain",
+        reason: "模型未返回该评论的分类，已按保守策略保留。",
+        confidence: 0,
+        method: "model",
+      },
+  );
+}
+
+async function classifyReviewRelevanceBatch(
+  appName: string,
+  goal: string,
+  reviews: Review[],
+  requestId: string,
+): Promise<ReviewRelevanceDecision[]> {
+  const config = getModelConfig();
+  if (!config.apiKey) throw new Error("AI_API_KEY_MISSING");
+  const input = relevanceInput(appName, goal, reviews);
+
+  if (config.apiMode === "responses") {
+    const response = await postModel(
+      `${config.baseUrl}/responses`,
+      config.apiKey,
+      {
+        model: config.model,
+        reasoning: { effort: "low" },
+        instructions: RELEVANCE_INSTRUCTIONS,
+        input: JSON.stringify(input),
+        text: {
+          format: {
+            type: "json_schema",
+            name: "review_relevance_screening",
+            strict: true,
+            schema: RELEVANCE_SCHEMA,
+          },
+        },
+      },
+      requestId,
+    );
+    if (!response.ok) {
+      const detail = safeErrorDetail(await response.text(), config.apiKey);
+      throw new Error(`评论相关性筛选失败（${response.status}）：${detail}`);
+    }
+    return normalizeRelevanceDecisions(
+      JSON.parse(
+        responsesText(await response.json())
+          .trim()
+          .replace(/^```(?:json)?\s*/i, "")
+          .replace(/\s*```$/, ""),
+      ),
+      reviews,
+    );
+  }
+
+  const messages = [
+    { role: "system", content: RELEVANCE_INSTRUCTIONS },
+    {
+      role: "user",
+      content: `${JSON.stringify(input)}\n\nJSON Schema:\n${JSON.stringify(RELEVANCE_SCHEMA)}`,
+    },
+  ];
+  let response = await postModel(
+    `${config.baseUrl}/chat/completions`,
+    config.apiKey,
+    {
+      model: config.model,
+      messages,
+      temperature: 0,
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "review_relevance_screening",
+          strict: true,
+          schema: RELEVANCE_SCHEMA,
+        },
+      },
+    },
+    requestId,
+  );
+  if (response.status === 400 || response.status === 422) {
+    response = await postModel(
+      `${config.baseUrl}/chat/completions`,
+      config.apiKey,
+      {
+        model: config.model,
+        messages,
+        temperature: 0,
+        response_format: { type: "json_object" },
+      },
+      requestId,
+    );
+  }
+  if (!response.ok) {
+    const detail = safeErrorDetail(await response.text(), config.apiKey);
+    throw new Error(`评论相关性筛选失败（${response.status}）：${detail}`);
+  }
+  return normalizeRelevanceDecisions(
+    JSON.parse(
+      chatCompletionText(await response.json())
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/, ""),
+    ),
+    reviews,
+  );
+}
+
+export async function classifyReviewRelevance(
+  appName: string,
+  goal: string,
+  reviews: Review[],
+  requestId: string,
+): Promise<ReviewRelevanceDecision[]> {
+  const batchSize = 200;
+  const decisions: ReviewRelevanceDecision[] = [];
+  for (let offset = 0; offset < reviews.length; offset += batchSize) {
+    decisions.push(
+      ...(await classifyReviewRelevanceBatch(
+        appName,
+        goal,
+        reviews.slice(offset, offset + batchSize),
+        `${requestId}:relevance:${Math.floor(offset / batchSize) + 1}`,
+      )),
+    );
+  }
+  return decisions;
 }
 
 export async function generateArtifacts(
@@ -718,6 +1001,28 @@ export function validateAndRepairArtifacts(
     })
     .filter((test) => test.requirementIds.length > 0);
 
+  const reviewById = new Map(reviews.map((review) => [review.reviewId, review]));
+  const versionInsights: VersionInsight[] = source.versionInsights
+    .map((insight) => {
+      const idsForVersion = insight.reviewIds.filter((id) => {
+        const review = reviewById.get(id);
+        return Boolean(review && review.version === insight.version);
+      });
+      const validReviewIds = [...new Set(idsForVersion)];
+      const subset = (ids: string[]) =>
+        [...new Set(ids.filter((id) => validReviewIds.includes(id)))];
+      return {
+        ...insight,
+        reviewIds: validReviewIds,
+        positiveReviewIds: subset(insight.positiveReviewIds),
+        negativeReviewIds: subset(insight.negativeReviewIds),
+        uncertainty:
+          insight.uncertainty.trim() ||
+          "该版本分析仅基于所选时间范围内收集到的评论。",
+      };
+    })
+    .filter((insight) => insight.version && insight.reviewIds.length > 0);
+
   const uncoveredRequirements = requirements.filter(
     (requirement) =>
       !testCases.some((test) => test.requirementIds.includes(requirement.id)),
@@ -847,7 +1152,14 @@ export function validateAndRepairArtifacts(
   ];
 
   return {
-    artifacts: { ...source, themes, findings, requirements, testCases },
+    artifacts: {
+      ...source,
+      themes,
+      findings,
+      requirements,
+      testCases,
+      versionInsights,
+    },
     checks,
     revisions,
   };

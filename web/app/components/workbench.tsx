@@ -21,7 +21,7 @@ const EXAMPLE_GOAL =
   "重点分析低评分评论中的订阅转化、付费透明度和锻炼可用性；关注最近版本，并明确矛盾证据与数据限制。";
 const HISTORY_KEY = "review-intelligence:validated-runs:v1";
 const DEFAULT_PUBLIC_CONFIG = {
-  maxReviews: 100,
+  maxReviews: 1000,
   requestsPerIpHour: 3,
   inviteRequired: false,
 };
@@ -31,19 +31,52 @@ type ArtifactTab =
   | "overview"
   | "raw"
   | "cleaned"
+  | "screening"
   | "themes"
   | "findings"
   | "roadmap"
+  | "versions"
   | "prd"
   | "tests"
   | "trace"
-  | "audit";
+  | "audit"
+  | "review";
 
 type EvidenceSelection = {
   title: string;
   subtitle: string;
   reviewIds: string[];
   tone: "support" | "conflict" | "neutral";
+};
+
+type ArtifactFeedbackRecord = {
+  id: string;
+  runId: string;
+  artifactType: "finding" | "requirement" | "test";
+  artifactId: string;
+  decision: "accepted" | "rejected" | "edited";
+  reasonCode: string;
+  note: string;
+  updatedAt: number;
+};
+
+type FollowUpPlan = {
+  id: string;
+  runId: string;
+  requirementId: string;
+  issueLabel: string;
+  releaseLabel: string;
+  baselineFrom: string;
+  baselineTo: string;
+  followupFrom: string;
+  followupTo: string;
+  baselineMentions: number;
+  baselineTotal: number;
+  followupMentions: number;
+  followupTotal: number;
+  status: "planned" | "collecting" | "completed";
+  notes: string;
+  updatedAt: number;
 };
 
 const artifactGroups: Array<{
@@ -56,6 +89,7 @@ const artifactGroups: Array<{
       { id: "overview", label: "分析概览", icon: "◫" },
       { id: "raw", label: "原始评论", icon: "≡" },
       { id: "cleaned", label: "清洗数据", icon: "✓" },
+      { id: "screening", label: "清洗审计", icon: "⌁" },
     ],
   },
   {
@@ -69,6 +103,7 @@ const artifactGroups: Array<{
     label: "产品交付",
     items: [
       { id: "roadmap", label: "版本规划", icon: "→" },
+      { id: "versions", label: "版本更新复盘", icon: "↻" },
       { id: "prd", label: "PRD", icon: "▣" },
       { id: "tests", label: "测试用例", icon: "◇" },
     ],
@@ -78,6 +113,7 @@ const artifactGroups: Array<{
     items: [
       { id: "trace", label: "关联矩阵", icon: "◎" },
       { id: "audit", label: "验证记录", icon: "⚙" },
+      { id: "review", label: "人工审核", icon: "◉" },
     ],
   },
 ];
@@ -85,7 +121,7 @@ const artifactGroups: Array<{
 const waitingStages = [
   ["确定范围", "解析目标与限制"],
   ["收集评论", "读取链接对应商店数据"],
-  ["清洗去重", "规范字段和重复项"],
+  ["清洗筛选", "去重并识别无关与刷屏评论"],
   ["动态分类", "模型发现主题与问题"],
   ["产品规划", "生成 PRD 与测试"],
   ["关联校验", "复核评论到测试链路"],
@@ -171,7 +207,7 @@ async function collectReviewsInBrowser(
   let partial = false;
   let relayUsed = false;
 
-  for (let page = 1; page <= 10; page += 1) {
+  for (let page = 1; page <= 20; page += 1) {
     const feedCandidates = buildReviewFeedCandidates(
       appId,
       storefront,
@@ -296,7 +332,9 @@ function formatDate(value: string) {
 }
 
 function appNameOf(result: RunResult) {
-  return result.source.appName || "应用名称未获取";
+  const name = String(result.source.appName || "").trim();
+  if (name && name !== "应用名称未获取" && !/^App \d+$/.test(name)) return name;
+  return "App Store 应用";
 }
 
 function storefrontLabel(storefront: Storefront) {
@@ -344,13 +382,19 @@ function dateFromString(value: string) {
 function DateRangePicker({
   from,
   to,
+  limit,
+  maxLimit,
   disabled,
   onChange,
+  onLimitChange,
 }: {
   from: string;
   to: string;
+  limit: number;
+  maxLimit: number;
   disabled: boolean;
   onChange: (from: string, to: string) => void;
+  onLimitChange: (limit: number) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [selectingEnd, setSelectingEnd] = useState(false);
@@ -389,7 +433,6 @@ function DateRangePicker({
     onChange(dateOffset(-(days - 1)), dateOffset(0));
     setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
     setSelectingEnd(false);
-    setOpen(false);
   }
 
   function selectDay(day: Date) {
@@ -405,7 +448,6 @@ function DateRangePicker({
     }
     onChange(from, value);
     setSelectingEnd(false);
-    setOpen(false);
   }
 
   return (
@@ -421,7 +463,7 @@ function DateRangePicker({
         aria-expanded={open}
       >
         <span className="calendar-icon">□</span>
-        <span><small>评论日期范围</small><b>{from}　→　{to}</b></span>
+        <span><small>时间范围与采集数量</small><b>{from}　→　{to} · 最多 {limit} 条</b></span>
         <i>{open ? "⌃" : "⌄"}</i>
       </button>
 
@@ -441,8 +483,8 @@ function DateRangePicker({
             <header className="calendar-modal-header">
               <div>
                 <small>评论筛选</small>
-                <h2 id="calendar-dialog-title">选择评论日期范围</h2>
-                <p>快捷选择最近一段时间，或在日历中依次选择开始与结束日期。</p>
+                <h2 id="calendar-dialog-title">设置评论采集范围</h2>
+                <p>选择时间区间，并设置在该区间内最多拉取多少条评论。</p>
               </div>
               <button type="button" aria-label="关闭日期选择" onClick={() => setOpen(false)}>×</button>
             </header>
@@ -455,6 +497,48 @@ function DateRangePicker({
               <label><span>开始日期</span><input type="date" value={from} onChange={(event) => onChange(event.target.value, event.target.value > to ? event.target.value : to)} /></label>
               <i>→</i>
               <label><span>结束日期</span><input type="date" value={to} onChange={(event) => onChange(event.target.value < from ? event.target.value : from, event.target.value)} /></label>
+            </div>
+            <div className="calendar-limit-control">
+              <div>
+                <span>该时间段最多拉取</span>
+                <small>按实际可用数据返回，上限为 {maxLimit} 条，不足时不会补造评论。</small>
+              </div>
+              <div className="number-stepper">
+                <button
+                  type="button"
+                  aria-label="减少 50 条"
+                  onClick={() => onLimitChange(Math.max(1, limit - 50))}
+                  disabled={limit <= 1}
+                >
+                  −
+                </button>
+                <label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={maxLimit}
+                    value={limit}
+                    onChange={(event) =>
+                      onLimitChange(
+                        Math.min(
+                          maxLimit,
+                          Math.max(1, Math.floor(Number(event.target.value) || 1)),
+                        ),
+                      )
+                    }
+                    aria-label="该时间段评论采集上限"
+                  />
+                  <span>条</span>
+                </label>
+                <button
+                  type="button"
+                  aria-label="增加 50 条"
+                  onClick={() => onLimitChange(Math.min(maxLimit, limit + 50))}
+                  disabled={limit >= maxLimit}
+                >
+                  ＋
+                </button>
+              </div>
             </div>
             <div className="calendar-header">
               <button
@@ -523,6 +607,42 @@ function normalizeResult(result: RunResult): RunResult {
     result.stats?.dateRange?.from?.slice(0, 10) || dateOffset(-6);
   return {
     ...result,
+    excludedReviews: Array.isArray(result.excludedReviews)
+      ? result.excludedReviews
+      : (result.duplicateReviewIds ?? []).map((reviewId) => ({
+          reviewId,
+          category: "duplicate" as const,
+          reason: "历史报告仅记录了重复评论编号。",
+          confidence: 1,
+          method: "deterministic" as const,
+        })),
+    relevanceScreening: result.relevanceScreening ?? {
+      status: "unavailable",
+      threshold: 0.85,
+      reviewedCount: 0,
+      relevantCount: 0,
+      uncertainCount: 0,
+      excludedCount: 0,
+      decisions: [],
+      message: "该历史报告生成时尚未启用评论相关性筛选。",
+    },
+    versionHistory: result.versionHistory ?? {
+      observedVersionCount: (result.stats?.versions ?? []).filter(
+        (item) => item.version && item.version !== "unknown",
+      ).length,
+      observedVersions: (result.stats?.versions ?? [])
+        .filter((item) => item.version && item.version !== "unknown")
+        .map((item) => ({
+          version: item.version,
+          reviewCount: item.count,
+          firstReviewDate: "",
+          lastReviewDate: "",
+        })),
+      latestRelease: null,
+      limitations: [
+        "该历史样例生成时尚未采集官方版本说明；版本信息来自评论携带的版本号。",
+      ],
+    },
     source: {
       ...result.source,
       appName: appNameOf(result),
@@ -540,6 +660,9 @@ function normalizeResult(result: RunResult): RunResult {
     artifacts: result.artifacts
       ? {
           ...result.artifacts,
+          versionInsights: Array.isArray(result.artifacts.versionInsights)
+            ? result.artifacts.versionInsights
+            : [],
           requirements: result.artifacts.requirements.map((requirement) => ({
             ...requirement,
             userProblem: requirement.userProblem || requirement.description,
@@ -749,13 +872,68 @@ function EvidenceDrawer({
 function artifactCount(result: RunResult, tab: ArtifactTab): number | null {
   if (tab === "raw") return result.rawReviews.length;
   if (tab === "cleaned") return result.cleanedReviews.length;
+  if (tab === "screening") return result.excludedReviews.length;
   if (tab === "themes") return result.artifacts?.themes.length ?? 0;
   if (tab === "findings") return result.artifacts?.findings.length ?? 0;
   if (tab === "roadmap" || tab === "prd") return result.artifacts?.requirements.length ?? 0;
+  if (tab === "versions") return result.versionHistory.observedVersionCount;
   if (tab === "tests") return result.artifacts?.testCases.length ?? 0;
   if (tab === "trace") return result.artifacts?.requirements.length ?? 0;
   if (tab === "audit") return result.validation.checks.length;
+  if (tab === "review") {
+    return (
+      (result.artifacts?.findings.length ?? 0) +
+      (result.artifacts?.requirements.length ?? 0) +
+      (result.artifacts?.testCases.length ?? 0)
+    );
+  }
   return null;
+}
+
+function percent(valid: number, total: number) {
+  return total > 0 ? Math.round((valid / total) * 100) : 0;
+}
+
+function runMetrics(result: RunResult) {
+  const findings = result.artifacts?.findings ?? [];
+  const requirements = result.artifacts?.requirements ?? [];
+  const tests = result.artifacts?.testCases ?? [];
+  const groundedFindings = findings.filter(
+    (finding) =>
+      finding.evidenceReviewIds.length > 0 &&
+      finding.supportCount === finding.evidenceReviewIds.length,
+  ).length;
+  const tracedRequirements = requirements.filter(
+    (requirement) =>
+      requirement.findingIds.length > 0 && requirement.reviewIds.length > 0,
+  ).length;
+  const coveredRequirements = requirements.filter((requirement) =>
+    tests.some((test) => test.requirementIds.includes(requirement.id)),
+  ).length;
+  const durationDetail =
+    result.stages.find((stage) => stage.id === "duration")?.detail ?? "0";
+  return {
+    evidenceGroundingRate: percent(groundedFindings, findings.length),
+    requirementTraceRate: percent(tracedRequirements, requirements.length),
+    testCoverageRate: percent(coveredRequirements, requirements.length),
+    duplicateRate: percent(
+      result.duplicateReviewIds.length,
+      result.rawReviews.length,
+    ),
+    irrelevantRate: percent(
+      result.relevanceScreening.excludedCount,
+      result.rawReviews.length,
+    ),
+    uncertainRate: percent(
+      result.relevanceScreening.uncertainCount,
+      result.relevanceScreening.reviewedCount,
+    ),
+    durationMs: Number(String(durationDetail).match(/\d+/)?.[0] ?? 0),
+  };
+}
+
+function followUpRate(mentions: number, total: number) {
+  return total > 0 ? (mentions / total) * 100 : null;
 }
 
 function confidenceLabel(confidence: Finding["confidence"]) {
@@ -786,13 +964,14 @@ export function Workbench() {
   const [screen, setScreen] = useState<Screen>("home");
   const [appUrl, setAppUrl] = useState(EXAMPLE_URL);
   const [goal, setGoal] = useState(EXAMPLE_GOAL);
-  const [reviewLimit, setReviewLimit] = useState(50);
+  const [reviewLimit, setReviewLimit] = useState(1000);
   const [dateFrom, setDateFrom] = useState(() => dateOffset(-6));
   const [dateTo, setDateTo] = useState(() => dateOffset(0));
   const [imported, setImported] = useState<unknown[] | null>(null);
   const [fileName, setFileName] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
   const [history, setHistory] = useState<RunResult[]>([]);
+  const [expandedHistoryGroup, setExpandedHistoryGroup] = useState("");
   const [active, setActive] = useState<ArtifactTab>("overview");
   const [running, setRunning] = useState(false);
   const [progressIndex, setProgressIndex] = useState(0);
@@ -801,8 +980,59 @@ export function Workbench() {
   const [appCandidates, setAppCandidates] = useState<AppSearchCandidate[]>([]);
   const [publicConfig, setPublicConfig] = useState(DEFAULT_PUBLIC_CONFIG);
   const [inviteCode, setInviteCode] = useState("");
+  const [feedbackByKey, setFeedbackByKey] = useState<
+    Record<string, ArtifactFeedbackRecord>
+  >({});
+  const [feedbackReasons, setFeedbackReasons] = useState<Record<string, string>>(
+    {},
+  );
+  const [feedbackNotes, setFeedbackNotes] = useState<Record<string, string>>({});
+  const [feedbackBusy, setFeedbackBusy] = useState("");
+  const [evaluationError, setEvaluationError] = useState("");
+  const [comparisonRunId, setComparisonRunId] = useState("");
+  const [followUps, setFollowUps] = useState<FollowUpPlan[]>([]);
+  const [followUpDraft, setFollowUpDraft] = useState({
+    requirementId: "",
+    issueLabel: "",
+    releaseLabel: "",
+    baselineFrom: dateOffset(-30),
+    baselineTo: dateOffset(-1),
+    followupFrom: dateOffset(1),
+    followupTo: dateOffset(30),
+    baselineMentions: 0,
+    baselineTotal: 0,
+    followupMentions: 0,
+    followupTotal: 0,
+    status: "planned" as FollowUpPlan["status"],
+    notes: "",
+  });
   const analysisInFlight = useRef(false);
   const linkContext = useMemo(() => inferLinkContext(appUrl), [appUrl]);
+  const historyGroups = useMemo(() => {
+    const groups = new Map<string, { key: string; name: string; runs: RunResult[] }>();
+    for (const item of history) {
+      const key = item.source.appId
+        ? `${item.source.storefront}:${item.source.appId}`
+        : `${item.source.storefront}:${appNameOf(item).toLowerCase()}`;
+      const current = groups.get(key) ?? {
+        key,
+        name: appNameOf(item),
+        runs: [],
+      };
+      current.runs.push(item);
+      current.runs.sort(
+        (left, right) =>
+          Date.parse(right.source.collectedAt) -
+          Date.parse(left.source.collectedAt),
+      );
+      groups.set(key, current);
+    }
+    return [...groups.values()].sort(
+      (left, right) =>
+        Date.parse(right.runs[0]?.source.collectedAt || "1970-01-01") -
+        Date.parse(left.runs[0]?.source.collectedAt || "1970-01-01"),
+    );
+  }, [history]);
 
   useEffect(() => {
     let stored: RunResult[] = [];
@@ -867,8 +1097,8 @@ export function Workbench() {
           inviteRequired?: boolean;
         }) => {
           const maxReviews = Math.min(
-            Math.max(Math.floor(Number(config.maxReviews) || 100), 3),
-            500,
+            Math.max(Math.floor(Number(config.maxReviews) || 1000), 3),
+            1000,
           );
           setPublicConfig({
             maxReviews,
@@ -909,6 +1139,180 @@ export function Workbench() {
       0,
     ) ?? 0;
 
+  const currentMetrics = result ? runMetrics(result) : null;
+  const comparisonResult =
+    history.find((item) => item.runId === comparisonRunId) ?? null;
+  const comparisonMetrics = comparisonResult
+    ? runMetrics(comparisonResult)
+    : null;
+  const totalArtifacts = result?.artifacts
+    ? result.artifacts.findings.length +
+      result.artifacts.requirements.length +
+      result.artifacts.testCases.length
+    : 0;
+  const reviewedArtifacts = Object.values(feedbackByKey).filter(
+    (item) => item.runId === result?.runId,
+  );
+  const acceptedArtifacts = reviewedArtifacts.filter(
+    (item) => item.decision === "accepted",
+  ).length;
+  const editedArtifacts = reviewedArtifacts.filter(
+    (item) => item.decision === "edited",
+  ).length;
+  const rejectedArtifacts = reviewedArtifacts.filter(
+    (item) => item.decision === "rejected",
+  ).length;
+  const humanReviewRate = percent(reviewedArtifacts.length, totalArtifacts);
+  const decisionReady =
+    Boolean(result?.validation.passed) &&
+    currentMetrics?.evidenceGroundingRate === 100 &&
+    currentMetrics?.requirementTraceRate === 100 &&
+    currentMetrics?.testCoverageRate === 100 &&
+    totalArtifacts > 0 &&
+    humanReviewRate === 100 &&
+    rejectedArtifacts === 0;
+  const humanReviewItems = result?.artifacts
+    ? [
+        ...result.artifacts.findings.map((item) => ({
+          artifactType: "finding" as const,
+          artifactId: item.id,
+          title: item.title,
+          summary: item.statement,
+        })),
+        ...result.artifacts.requirements.map((item) => ({
+          artifactType: "requirement" as const,
+          artifactId: item.id,
+          title: item.title,
+          summary: item.solution || item.description,
+        })),
+        ...result.artifacts.testCases.map((item) => ({
+          artifactType: "test" as const,
+          artifactId: item.id,
+          title: item.title,
+          summary: item.expectedResult,
+        })),
+      ]
+    : [];
+  const retainedAuditItems = result
+    ? result.relevanceScreening.decisions
+        .filter(
+          (item) =>
+            item.status === "uncertain" ||
+            ((item.status === "irrelevant" || item.status === "spam") &&
+              item.confidence < result.relevanceScreening.threshold),
+        )
+        .map((item) => ({
+          reviewId: item.reviewId,
+          reason:
+            item.status === "uncertain"
+              ? item.reason
+              : `${item.reason}（置信度未达到自动删除阈值）`,
+        }))
+    : [];
+  const unclassifiedRetained =
+    result && result.relevanceScreening.status !== "completed"
+      ? result.cleanedReviews.map((review) => ({
+          reviewId: review.reviewId,
+          reason: "本次相关性模型未完成，因此按保守策略保留，尚待人工判断。",
+        }))
+      : [];
+  const retainedForAudit = retainedAuditItems.length
+    ? retainedAuditItems
+    : unclassifiedRetained;
+
+  async function loadEvaluationRecords(runId: string) {
+    setEvaluationError("");
+    try {
+      const [feedbackResponse, followUpResponse] = await Promise.all([
+        fetch(`/api/evaluation?kind=feedback&runId=${encodeURIComponent(runId)}`),
+        fetch(`/api/evaluation?kind=followups&runId=${encodeURIComponent(runId)}`),
+      ]);
+      if (!feedbackResponse.ok || !followUpResponse.ok) {
+        throw new Error("本地评估记录暂时无法读取。");
+      }
+      const feedbackPayload = (await feedbackResponse.json()) as {
+        items?: ArtifactFeedbackRecord[];
+      };
+      const followUpPayload = (await followUpResponse.json()) as {
+        items?: FollowUpPlan[];
+      };
+      const nextFeedback: Record<string, ArtifactFeedbackRecord> = {};
+      for (const item of feedbackPayload.items ?? []) {
+        nextFeedback[`${item.artifactType}:${item.artifactId}`] = item;
+      }
+      setFeedbackByKey(nextFeedback);
+      setFollowUps(followUpPayload.items ?? []);
+    } catch (cause) {
+      setEvaluationError(
+        cause instanceof Error ? cause.message : "本地评估记录读取失败。",
+      );
+    }
+  }
+
+  async function saveFeedback(
+    artifactType: ArtifactFeedbackRecord["artifactType"],
+    artifactId: string,
+    decision: ArtifactFeedbackRecord["decision"],
+  ) {
+    if (!result) return;
+    const key = `${artifactType}:${artifactId}`;
+    setFeedbackBusy(key);
+    setEvaluationError("");
+    try {
+      const response = await fetch("/api/evaluation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "feedback",
+          runId: result.runId,
+          artifactType,
+          artifactId,
+          decision,
+          reasonCode: feedbackReasons[key] || "none",
+          note: feedbackNotes[key] || "",
+        }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(payload.error || "人工审核保存失败。");
+      await loadEvaluationRecords(result.runId);
+    } catch (cause) {
+      setEvaluationError(
+        cause instanceof Error ? cause.message : "人工审核保存失败。",
+      );
+    } finally {
+      setFeedbackBusy("");
+    }
+  }
+
+  async function saveFollowUp() {
+    if (!result || !followUpDraft.requirementId || !followUpDraft.issueLabel) {
+      setEvaluationError("请选择需求并填写需要回访的问题口径。");
+      return;
+    }
+    setFeedbackBusy("followup");
+    setEvaluationError("");
+    try {
+      const response = await fetch("/api/evaluation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "followup",
+          runId: result.runId,
+          ...followUpDraft,
+        }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(payload.error || "回访计划保存失败。");
+      await loadEvaluationRecords(result.runId);
+    } catch (cause) {
+      setEvaluationError(
+        cause instanceof Error ? cause.message : "回访计划保存失败。",
+      );
+    } finally {
+      setFeedbackBusy("");
+    }
+  }
+
   function saveValidated(nextResult: RunResult) {
     if (!nextResult.validation.passed || nextResult.model.status !== "completed") return;
     setHistory((current) => {
@@ -926,10 +1330,26 @@ export function Workbench() {
   }
 
   function openReport(nextResult: RunResult) {
-    setResult(normalizeResult(nextResult));
+    const normalized = normalizeResult(nextResult);
+    setResult(normalized);
     setActive("overview");
     setEvidence(null);
     setScreen("report");
+    setComparisonRunId(
+      history.find((item) => item.runId !== normalized.runId)?.runId ?? "",
+    );
+    setFollowUpDraft((current) => ({
+      ...current,
+      requirementId: normalized.artifacts?.requirements[0]?.id ?? "",
+      issueLabel:
+        normalized.artifacts?.requirements[0]?.userProblem ??
+        normalized.artifacts?.requirements[0]?.title ??
+        "",
+      releaseLabel: normalized.artifacts?.requirements[0]?.release ?? "",
+      baselineFrom: normalized.scope.dateRange.from,
+      baselineTo: normalized.scope.dateRange.to,
+    }));
+    void loadEvaluationRecords(normalized.runId);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -1089,13 +1509,13 @@ export function Workbench() {
           <span className="brand-mark">R</span>
           <span>
             <strong>Review Intelligence</strong>
-            <small>App Store 产品分析平台</small>
+            <small>AI 评论洞察与产品规划平台</small>
           </span>
         </button>
         <div className="header-context">
           {screen === "home" && (
             <button className="header-button" onClick={() => setScreen("history")}>
-              已验证样例 <b>{history.length}</b>
+              已验证样例 <b>{historyGroups.length}</b>
             </button>
           )}
           {screen === "history" && (
@@ -1246,66 +1666,17 @@ export function Workbench() {
                   </label>
                 )}
                 <div className="scope-controls">
-                  <section className="review-count-control">
-                    <div>
-                      <span>评论数量上限</span>
-                      <small>
-                        公开测试单次最多 {publicConfig.maxReviews} 条；每个网络地址每小时最多运行 {publicConfig.requestsPerIpHour} 次。
-                      </small>
-                    </div>
-                    <div className="number-stepper">
-                      <button
-                        type="button"
-                        aria-label="减少 50 条"
-                        onClick={() => setReviewLimit((value) => value - 50)}
-                        disabled={running || reviewLimit <= 50}
-                      >
-                        −
-                      </button>
-                      <label>
-                        <input
-                          type="number"
-                          min="1"
-                          max={publicConfig.maxReviews}
-                          value={reviewLimit}
-                          onChange={(event) =>
-                            setReviewLimit(
-                              Math.min(
-                                publicConfig.maxReviews,
-                                Math.max(1, Math.floor(Number(event.target.value) || 1)),
-                              ),
-                            )
-                          }
-                          disabled={running}
-                          aria-label="评论数量上限"
-                        />
-                        <span>条</span>
-                      </label>
-                      <button
-                        type="button"
-                        aria-label="增加 50 条"
-                        onClick={() =>
-                          setReviewLimit((value) =>
-                            Math.min(publicConfig.maxReviews, value + 50),
-                          )
-                        }
-                        disabled={
-                          running || reviewLimit >= publicConfig.maxReviews
-                        }
-                      >
-                        ＋
-                      </button>
-                    </div>
-                  </section>
-
                   <DateRangePicker
                     from={dateFrom}
                     to={dateTo}
+                    limit={reviewLimit}
+                    maxLimit={publicConfig.maxReviews}
                     disabled={running}
                     onChange={(from, to) => {
                       setDateFrom(from);
                       setDateTo(to);
                     }}
+                    onLimitChange={setReviewLimit}
                   />
                 </div>
               </div>
@@ -1369,42 +1740,60 @@ export function Workbench() {
           </header>
 
           {history.length ? (
-            <div className="history-grid">
-              {history.map((item) => (
-                <button
-                  className="history-card"
-                  key={item.runId}
-                  onClick={() => openReport(item)}
-                >
-                  <header>
-                    <span className="history-source">
-                      {item.source.kind === "import"
-                        ? `导入数据 · ${item.source.storefront.toUpperCase()}`
-                        : `APP STORE · ${item.source.storefront.toUpperCase()}`}
-                    </span>
-                    <StatusBadge status="completed">已验证</StatusBadge>
-                  </header>
-                  <h2>{appNameOf(item)}</h2>
-                  <div className="history-metrics">
-                    <span><b>{item.stats.total}</b><small>有效评论</small></span>
-                    <span><b>{item.artifacts?.findings.length ?? 0}</b><small>问题发现</small></span>
-                    <span><b>{item.artifacts?.requirements.length ?? 0}</b><small>产品需求</small></span>
-                    <span><b>{item.artifacts?.testCases.length ?? 0}</b><small>测试用例</small></span>
-                  </div>
-                  <div className="history-goal">
-                    <span>目标与限制</span>
-                    <p>{item.scope.goal}</p>
-                  </div>
-                  <div className="history-scope">
-                    <span>最多 {item.scope.reviewLimit} 条</span>
-                    <span>{item.scope.dateRange.from} → {item.scope.dateRange.to}</span>
-                  </div>
-                  <footer>
-                    <span>{formatDate(item.source.collectedAt)}</span>
-                    <strong>查看完整报告 →</strong>
-                  </footer>
-                </button>
-              ))}
+            <div className="history-group-list">
+              {historyGroups.map((group) => {
+                const latest = group.runs[0];
+                const expanded = expandedHistoryGroup === group.key;
+                return (
+                  <article className={`history-group ${expanded ? "expanded" : ""}`} key={group.key}>
+                    <button
+                      type="button"
+                      className="history-group-header"
+                      onClick={() =>
+                        setExpandedHistoryGroup((current) =>
+                          current === group.key ? "" : group.key,
+                        )
+                      }
+                      aria-expanded={expanded}
+                    >
+                      <span className="history-app-mark">{group.name.slice(0, 1).toUpperCase()}</span>
+                      <span className="history-group-title">
+                        <small>{latest.source.kind === "import" ? "导入数据" : "APP STORE"} · {latest.source.storefront.toUpperCase()}</small>
+                        <b>{group.name}</b>
+                        <em>{group.runs.length} 次分析 · 最近于 {formatDate(latest.source.collectedAt)}</em>
+                      </span>
+                      <span className="history-group-summary">
+                        <i><b>{group.runs.reduce((sum, item) => sum + item.stats.total, 0)}</b> 条累计有效评论</i>
+                        <strong>{expanded ? "收起记录 ↑" : "查看分析记录 ↓"}</strong>
+                      </span>
+                    </button>
+                    {expanded && (
+                      <div className="history-run-list">
+                        {group.runs.map((item, index) => (
+                          <button
+                            type="button"
+                            className="history-run-row"
+                            key={item.runId}
+                            onClick={() => openReport(item)}
+                          >
+                            <span className="history-run-index">{String(index + 1).padStart(2, "0")}</span>
+                            <span className="history-run-goal">
+                              <b>{item.scope.goal}</b>
+                              <small>{item.scope.dateRange.from} → {item.scope.dateRange.to} · 最多采集 {item.scope.reviewLimit} 条</small>
+                            </span>
+                            <span className="history-run-metrics">
+                              <i><b>{item.stats.total}</b><small>评论</small></i>
+                              <i><b>{item.artifacts?.findings.length ?? 0}</b><small>发现</small></i>
+                              <i><b>{item.artifacts?.requirements.length ?? 0}</b><small>需求</small></i>
+                            </span>
+                            <span className="history-run-open">查看报告 →</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           ) : (
             <Empty title="暂无已验证样例" detail="完成一次模型分析并通过关联校验后，记录会自动保存在这里。" />
@@ -1557,8 +1946,101 @@ export function Workbench() {
                 <ReviewExplorer
                   reviews={result.cleanedReviews}
                   title="进入分析的评论"
-                  description={`已按 ${result.scope.dateRange.from} 至 ${result.scope.dateRange.to} 筛选，最多保留 ${result.scope.reviewLimit} 条，并删除 ${result.duplicateReviewIds.length} 条重复记录。`}
+                  description={`已按 ${result.scope.dateRange.from} 至 ${result.scope.dateRange.to} 筛选，最多保留 ${result.scope.reviewLimit} 条；删除 ${result.duplicateReviewIds.length} 条重复记录及 ${result.relevanceScreening.excludedCount} 条高置信度无关/刷屏评论。`}
                 />
+              )}
+
+              {active === "screening" && (
+                <section>
+                  <PanelHeader
+                    eyebrow="CLEANING AUDIT"
+                    title="清洗审计"
+                    description="重复项由规则删除；评论相关性由模型判断。仅高置信度的无关或刷屏内容会被移除，不确定项全部保留供人工复核。"
+                  />
+                  <div className="metric-grid cleaning-metrics">
+                    <article className="metric-card metric-primary">
+                      <span>原始评论</span><b>{result.rawReviews.length}</b>
+                      <small>采集或导入的原始数据</small>
+                    </article>
+                    <article className="metric-card">
+                      <span>重复删除</span><b>{result.duplicateReviewIds.length}</b>
+                      <small>确定性 ID/文本指纹去重</small>
+                    </article>
+                    <article className="metric-card">
+                      <span>无关/刷屏删除</span><b>{result.relevanceScreening.excludedCount}</b>
+                      <small>阈值 ≥ {Math.round(result.relevanceScreening.threshold * 100)}%</small>
+                    </article>
+                    <article className="metric-card metric-warning">
+                      <span>待人工复核</span><b>{retainedForAudit.length}</b>
+                      <small>不确定项未被删除</small>
+                    </article>
+                    <article className="metric-card metric-success">
+                      <span>进入分析</span><b>{result.cleanedReviews.length}</b>
+                      <small>{result.relevanceScreening.message}</small>
+                    </article>
+                  </div>
+
+                  <div className="screening-policy">
+                    <article>
+                      <b>保留原则</b>
+                      <p>短评、差评、讽刺、评分与文本矛盾、中英混合，以及同时包含无关内容和产品反馈的评论均予以保留。</p>
+                    </article>
+                    <article>
+                      <b>删除原则</b>
+                      <p>只有明确讨论其他产品/无关事项，或属于广告引流、联系方式刷屏且不含任何产品反馈的高置信度评论才会删除。</p>
+                    </article>
+                  </div>
+
+                  <div className="audit-grid cleaning-audit-grid">
+                    <div className="check-list">
+                      <header><b>已移除记录</b><span>{result.excludedReviews.length} ITEMS</span></header>
+                      {result.excludedReviews.length ? (
+                        result.excludedReviews.map((item, index) => {
+                          const review = result.rawReviews.find(
+                            (candidate) => candidate.reviewId === item.reviewId,
+                          );
+                          return (
+                            <article key={`${item.reviewId}:${index}`}>
+                              <Dot status={item.category === "duplicate" ? "warning" : "failed"} />
+                              <div>
+                                <h3>{item.category === "duplicate" ? "重复评论" : item.category === "spam" ? "疑似刷屏/垃圾" : "与应用无关"}</h3>
+                                <p>{item.reason}</p>
+                                {review && <small>“{review.title || review.body.slice(0, 80)}”</small>}
+                              </div>
+                              <StatusBadge status={item.method === "model" ? "medium" : "completed"}>
+                                {item.method === "model" ? `${Math.round(item.confidence * 100)}%` : "规则"}
+                              </StatusBadge>
+                            </article>
+                          );
+                        })
+                      ) : (
+                        <Empty title="本次没有删除无关或刷屏评论" detail="这不代表数据中一定不存在水军，仅表示没有达到自动删除阈值。" />
+                      )}
+                    </div>
+                    <div className="revision-list">
+                      <header><b>不确定但已保留</b><span>{retainedForAudit.length} ITEMS</span></header>
+                      {retainedForAudit
+                        .map((item) => {
+                          const review = result.rawReviews.find(
+                            (candidate) => candidate.reviewId === item.reviewId,
+                          );
+                          return (
+                            <article key={item.reviewId}>
+                              <code>{item.reviewId.replace(/^\w+:/, "")}</code>
+                              <div>
+                                <h3>{review?.title || "无标题评论"}</h3>
+                                <p>{item.reason}</p>
+                              </div>
+                              <span className="revision-action revision-flagged">已保留</span>
+                            </article>
+                          );
+                        })}
+                      {!retainedForAudit.length && (
+                        <Empty title="没有待人工复核项" />
+                      )}
+                    </div>
+                  </div>
+                </section>
               )}
 
               {active === "themes" && (
@@ -1638,6 +2120,121 @@ export function Workbench() {
                       })}
                     </div>
                   ) : <Empty title="暂无版本规划" />}
+                </section>
+              )}
+
+              {active === "versions" && (
+                <section>
+                  <PanelHeader
+                    eyebrow="VERSION REVIEW"
+                    title="版本更新复盘"
+                    description={`复盘 ${result.scope.dateRange.from} 至 ${result.scope.dateRange.to} 内评论样本中可观察到的版本变化，并区分官方更新说明与模型根据评论归纳的用户感知。`}
+                  />
+                  <div className="version-review-summary">
+                    <article>
+                      <span>可观测版本更新</span>
+                      <b>{Math.max(result.versionHistory.observedVersionCount - 1, 0)}</b>
+                      <small>由 {result.versionHistory.observedVersionCount} 个不同评论版本推导；没有评论的更新无法观测</small>
+                    </article>
+                    <article>
+                      <span>覆盖评论</span>
+                      <b>{result.versionHistory.observedVersions.reduce((sum, item) => sum + item.reviewCount, 0)}</b>
+                      <small>仅统计带有明确版本号的清洗后评论</small>
+                    </article>
+                    <article>
+                      <span>官方更新说明</span>
+                      <b>{result.versionHistory.latestRelease?.releaseNotes ? "1" : "0"}</b>
+                      <small>iTunes Lookup 通常只稳定返回当前版本</small>
+                    </article>
+                  </div>
+                  {result.versionHistory.observedVersions.length ? (
+                    <div className="version-review-list">
+                      {result.versionHistory.observedVersions.map((version) => {
+                        const insight = result.artifacts?.versionInsights.find(
+                          (item) => item.version === version.version,
+                        );
+                        const official =
+                          result.versionHistory.latestRelease?.version === version.version
+                            ? result.versionHistory.latestRelease
+                            : null;
+                        return (
+                          <article key={version.version} className="version-review-card">
+                            <header>
+                              <div>
+                                <span className="overline">APP VERSION</span>
+                                <h3>v{version.version}</h3>
+                                <p>
+                                  {version.firstReviewDate ? version.firstReviewDate.slice(0, 10) : "日期未知"}
+                                  {" → "}
+                                  {version.lastReviewDate ? version.lastReviewDate.slice(0, 10) : "日期未知"}
+                                </p>
+                              </div>
+                              <StatusBadge status={insight ? "completed" : "warning"}>
+                                {version.reviewCount} 条相关评论
+                              </StatusBadge>
+                            </header>
+                            <section className="version-release-notes">
+                              <b>{official?.releaseNotes ? "官方更新说明" : "公开数据限制"}</b>
+                              <p>
+                                {official?.releaseNotes ||
+                                  "Apple 公开 Lookup 未返回该历史版本的官方更新说明；下方只展示评论证据支持的用户感知，不把推断伪装成官方发布内容。"}
+                              </p>
+                              {official?.releaseDate && <small>发布日期：{official.releaseDate.slice(0, 10)}</small>}
+                            </section>
+                            {insight ? (
+                              <>
+                                <p className="version-summary">{insight.summary}</p>
+                                <div className="version-insight-grid">
+                                  <section className="version-positive">
+                                    <b>做得好的地方</b>
+                                    <ul>{insight.strengths.map((item) => <li key={item}>{item}</li>)}</ul>
+                                    <button onClick={() => openEvidence(`v${version.version} 正向反馈`, "模型归纳所依据的正向评论", insight.positiveReviewIds)}>
+                                      查看 {insight.positiveReviewIds.length} 条正向证据
+                                    </button>
+                                  </section>
+                                  <section className="version-negative">
+                                    <b>做得不好的地方</b>
+                                    <ul>{insight.weaknesses.map((item) => <li key={item}>{item}</li>)}</ul>
+                                    <button onClick={() => openEvidence(`v${version.version} 负向反馈`, "模型归纳所依据的负向评论", insight.negativeReviewIds, "conflict")}>
+                                      查看 {insight.negativeReviewIds.length} 条负向证据
+                                    </button>
+                                  </section>
+                                  <section className="version-persistent">
+                                    <b>持续被诟病的问题</b>
+                                    {insight.persistentIssues.length ? (
+                                      <ul>{insight.persistentIssues.map((item) => <li key={item}>{item}</li>)}</ul>
+                                    ) : (
+                                      <p>当前证据不足以确认存在跨版本持续问题。</p>
+                                    )}
+                                  </section>
+                                </div>
+                                <footer className="version-uncertainty">
+                                  <b>不确定性</b><span>{insight.uncertainty}</span>
+                                  <button onClick={() => openEvidence(`v${version.version} 全部证据`, "该版本复盘引用的全部评论", insight.reviewIds)}>
+                                    全部证据 {insight.reviewIds.length}
+                                  </button>
+                                </footer>
+                              </>
+                            ) : (
+                              <Empty
+                                title="该版本尚无模型复盘"
+                                detail="历史样例可能生成于版本复盘功能上线前；重新分析后会基于该版本评论生成优点、问题和持续投诉。"
+                              />
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <Empty
+                      title="所选时间范围内没有可识别的版本号"
+                      detail="部分 App Store 页面备用数据源不提供评论对应版本；系统不会据此猜测更新次数。"
+                    />
+                  )}
+                  <div className="version-limitations">
+                    <b>数据边界</b>
+                    <ul>{result.versionHistory.limitations.map((item) => <li key={item}>{item}</li>)}</ul>
+                  </div>
                 </section>
               )}
 
@@ -1770,6 +2367,279 @@ export function Workbench() {
                       ))}
                     </div>
                   </div>
+                </section>
+              )}
+
+              {active === "review" && (
+                <section>
+                  <PanelHeader
+                    eyebrow="HUMAN REVIEW"
+                    title="人工审核反馈"
+                    description="对模型生成的发现、需求和测试逐项接受、驳回或标记为修改后采纳；审核原因将进入本地评估数据，用于下一版本迭代。"
+                  />
+                  {evaluationError && <div className="inline-error">{evaluationError}</div>}
+                  <div className="human-review-summary">
+                    <article><span>审核进度</span><b>{reviewedArtifacts.length}/{totalArtifacts}</b><small>{humanReviewRate}%</small></article>
+                    <article><span>直接接受</span><b>{acceptedArtifacts}</b><small>无需修改</small></article>
+                    <article><span>修改后采纳</span><b>{editedArtifacts}</b><small>记录修订原因</small></article>
+                    <article><span>驳回</span><b>{rejectedArtifacts}</b><small>进入问题清单</small></article>
+                    <article className={decisionReady ? "ready" : "pending"}>
+                      <span>决策就绪</span><b>{decisionReady ? "是" : "否"}</b>
+                      <small>{decisionReady ? "可进入需求评审" : "仍需完成人工复核或修订"}</small>
+                    </article>
+                  </div>
+                  {humanReviewItems.length ? (
+                    <div className="human-review-list">
+                      {humanReviewItems.map((item) => {
+                        const key = `${item.artifactType}:${item.artifactId}`;
+                        const saved = feedbackByKey[key];
+                        return (
+                          <article key={key}>
+                            <header>
+                              <div>
+                                <code>{item.artifactId}</code>
+                                <span>{item.artifactType === "finding" ? "问题发现" : item.artifactType === "requirement" ? "产品需求" : "测试用例"}</span>
+                              </div>
+                              {saved && (
+                                <StatusBadge status={saved.decision === "accepted" ? "completed" : saved.decision === "rejected" ? "failed" : "warning"}>
+                                  {saved.decision === "accepted" ? "已接受" : saved.decision === "rejected" ? "已驳回" : "修改后采纳"}
+                                </StatusBadge>
+                              )}
+                            </header>
+                            <h3>{item.title}</h3>
+                            <p>{item.summary}</p>
+                            <div className="review-feedback-fields">
+                              <label>
+                                <span>主要原因</span>
+                                <select
+                                  value={feedbackReasons[key] ?? saved?.reasonCode ?? "none"}
+                                  onChange={(event) =>
+                                    setFeedbackReasons((current) => ({
+                                      ...current,
+                                      [key]: event.target.value,
+                                    }))
+                                  }
+                                >
+                                  <option value="none">无额外原因</option>
+                                  <option value="evidence_weak">证据不足或引用不相关</option>
+                                  <option value="priority_wrong">优先级判断不合理</option>
+                                  <option value="scope_too_large">需求范围过大</option>
+                                  <option value="solution_unfeasible">方案不可落地</option>
+                                  <option value="test_incomplete">测试覆盖不完整</option>
+                                  <option value="wording_only">仅需调整表达</option>
+                                </select>
+                              </label>
+                              <label>
+                                <span>审核备注</span>
+                                <input
+                                  value={feedbackNotes[key] ?? saved?.note ?? ""}
+                                  onChange={(event) =>
+                                    setFeedbackNotes((current) => ({
+                                      ...current,
+                                      [key]: event.target.value,
+                                    }))
+                                  }
+                                  placeholder="记录需要如何修改，便于后续统计和迭代"
+                                />
+                              </label>
+                            </div>
+                            <footer>
+                              <button disabled={feedbackBusy === key} onClick={() => saveFeedback(item.artifactType, item.artifactId, "accepted")}>接受</button>
+                              <button disabled={feedbackBusy === key} onClick={() => saveFeedback(item.artifactType, item.artifactId, "edited")}>修改后采纳</button>
+                              <button className="danger-button" disabled={feedbackBusy === key} onClick={() => saveFeedback(item.artifactType, item.artifactId, "rejected")}>驳回</button>
+                            </footer>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : <Empty title="暂无可审核交付物" detail="模型阶段完成后，这里会出现发现、需求和测试用例。" />}
+                </section>
+              )}
+
+              {(active as string) === "__removed_metrics" && currentMetrics && result && (
+                <section>
+                  <PanelHeader
+                    eyebrow="EVALUATION DASHBOARD"
+                    title="指标看板与版本对比"
+                    description="区分数据质量、模型分析质量、交付完整性和人工采纳结果；目标值是发布门槛，不代表当前已经达到。"
+                  />
+                  <div className="metric-standard-grid">
+                    {[
+                      ["证据准确链", currentMetrics.evidenceGroundingRate, 90, "有证据且支持数复算一致的发现占比"],
+                      ["需求追溯", currentMetrics.requirementTraceRate, 100, "关联有效发现和原始评论的需求占比"],
+                      ["测试覆盖", currentMetrics.testCoverageRate, 100, "至少被一个测试覆盖的需求占比"],
+                      ["人工审核", humanReviewRate, 100, "已完成人工判断的交付物占比"],
+                    ].map(([label, value, target, detail]) => (
+                      <article key={String(label)}>
+                        <header><span>{label}</span><b>{value}%</b></header>
+                        <div><i style={{ width: `${Math.min(Number(value), 100)}%` }} /></div>
+                        <p>{detail}</p><small>发布目标 ≥ {target}%</small>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="quality-scorecard">
+                    <section>
+                      <h3>数据质量</h3>
+                      <div><span>重复评论率</span><b>{currentMetrics.duplicateRate}%</b></div>
+                      <div><span>无关/刷屏删除率</span><b>{currentMetrics.irrelevantRate}%</b></div>
+                      <div><span>相关性待复核率</span><b>{currentMetrics.uncertainRate}%</b></div>
+                    </section>
+                    <section>
+                      <h3>交付与效率</h3>
+                      <div><span>端到端运行时间</span><b>{(currentMetrics.durationMs / 1000).toFixed(1)} 秒</b></div>
+                      <div><span>直接接受</span><b>{acceptedArtifacts}</b></div>
+                      <div><span>修改/驳回</span><b>{editedArtifacts + rejectedArtifacts}</b></div>
+                    </section>
+                    <section>
+                      <h3>决策就绪标准</h3>
+                      <div><span>自动校验通过</span><b>{result.validation.passed ? "是" : "否"}</b></div>
+                      <div><span>人工审核完成</span><b>{humanReviewRate === 100 ? "是" : "否"}</b></div>
+                      <div><span>最终状态</span><b>{decisionReady ? "可进入评审" : "待复核"}</b></div>
+                    </section>
+                  </div>
+
+                  <div className="version-compare">
+                    <header>
+                      <div><span className="overline">VERSION COMPARISON</span><h3>分析版本对比</h3></div>
+                      <select value={comparisonRunId} onChange={(event) => setComparisonRunId(event.target.value)}>
+                        <option value="">选择历史运行</option>
+                        {history.filter((item) => item.runId !== result.runId).map((item) => (
+                          <option key={item.runId} value={item.runId}>{appNameOf(item)} · {item.runId}</option>
+                        ))}
+                      </select>
+                    </header>
+                    {comparisonResult && comparisonMetrics ? (
+                      <table className="comparison-table">
+                        <thead><tr><th>指标</th><th>当前版本</th><th>{appNameOf(comparisonResult)}</th><th>变化</th></tr></thead>
+                        <tbody>
+                          {[
+                            ["证据准确链", currentMetrics.evidenceGroundingRate, comparisonMetrics.evidenceGroundingRate, "%"],
+                            ["需求追溯", currentMetrics.requirementTraceRate, comparisonMetrics.requirementTraceRate, "%"],
+                            ["测试覆盖", currentMetrics.testCoverageRate, comparisonMetrics.testCoverageRate, "%"],
+                            ["运行时间", currentMetrics.durationMs, comparisonMetrics.durationMs, " ms"],
+                            ["无关评论删除率", currentMetrics.irrelevantRate, comparisonMetrics.irrelevantRate, "%"],
+                          ].map(([label, current, previous, unit]) => {
+                            const delta = Number(current) - Number(previous);
+                            return (
+                              <tr key={String(label)}>
+                                <td>{label}</td><td>{current}{unit}</td><td>{previous}{unit}</td>
+                                <td className={delta > 0 ? "delta-up" : delta < 0 ? "delta-down" : ""}>{delta > 0 ? "+" : ""}{delta}{unit}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    ) : <Empty title="请选择一个历史运行进行对比" detail="相同评估口径会应用到当前和历史报告，避免只凭感受判断版本是否更好。" />}
+                  </div>
+                </section>
+              )}
+
+              {(active as string) === "__removed_benchmark" && result && (
+                <section>
+                  <PanelHeader
+                    eyebrow="EVALUATION DATASETS"
+                    title="评估数据集"
+                    description="使用仓库内明确标注的真实缓存样例作为回归基线；不会为了测试清洗功能伪造用户评论，无关/刷屏金标案例需从后续真实数据中经人工确认后加入。"
+                  />
+                  <div className="benchmark-grid">
+                    {history.slice(0, 8).map((item) => {
+                      const metrics = runMetrics(item);
+                      const relevanceReady =
+                        item.relevanceScreening.status === "completed";
+                      return (
+                        <article key={item.runId}>
+                          <header>
+                            <div><span>{storefrontLabel(item.source.storefront)}</span><h3>{appNameOf(item)}</h3></div>
+                            <StatusBadge status={item.validation.passed ? "completed" : "warning"}>{item.validation.passed ? "基线通过" : "待复核"}</StatusBadge>
+                          </header>
+                          <div className="benchmark-stats">
+                            <span><b>{item.rawReviews.length}</b><small>真实评论</small></span>
+                            <span><b>{item.artifacts?.findings.length ?? 0}</b><small>问题发现</small></span>
+                            <span><b>{metrics.evidenceGroundingRate}%</b><small>证据链</small></span>
+                            <span><b>{metrics.testCoverageRate}%</b><small>测试覆盖</small></span>
+                          </div>
+                          <p>{relevanceReady ? `已由相关性清洗 v2 复核，移除 ${item.relevanceScreening.excludedCount} 条。` : "历史基线：尚未由相关性清洗 v2 重跑，不将“0条无关评论”解释为识别结果。"}</p>
+                          <footer><code>{item.runId}</code><span>{item.model.provider} · {item.model.model}</span></footer>
+                        </article>
+                      );
+                    })}
+                  </div>
+                  <div className="benchmark-protocol">
+                    <h3>评估集纳入标准</h3>
+                    <ol>
+                      <li>必须保存真实来源、评论ID、商店区域和采集日期。</li>
+                      <li>由人工分别标注“相关、无法判断、无关、刷屏”，有争议时保留而不自动删除。</li>
+                      <li>每次修改模型、提示词或阈值后，对同一评估集重跑并比较误删率、漏删率和待复核率。</li>
+                      <li>模型判断不能覆盖人工金标；错误案例进入下一版本Bad Case清单。</li>
+                    </ol>
+                  </div>
+                </section>
+              )}
+
+              {(active as string) === "__removed_followup" && result && (
+                <section>
+                  <PanelHeader
+                    eyebrow="POST-RELEASE FOLLOW-UP"
+                    title="上线后评论回访"
+                    description="为已规划需求建立上线前后同口径观察窗口，用相关问题评论占比判断问题是否下降，不用整体星级代替需求效果。"
+                  />
+                  {evaluationError && <div className="inline-error">{evaluationError}</div>}
+                  {result.artifacts?.requirements.length ? (
+                    <>
+                      <div className="followup-form">
+                        <label>
+                          <span>关联需求</span>
+                          <select
+                            value={followUpDraft.requirementId}
+                            onChange={(event) => {
+                              const requirement = result.artifacts?.requirements.find((item) => item.id === event.target.value);
+                              setFollowUpDraft((current) => ({
+                                ...current,
+                                requirementId: event.target.value,
+                                issueLabel: requirement?.userProblem || requirement?.title || "",
+                                releaseLabel: requirement?.release || "",
+                              }));
+                            }}
+                          >
+                            {result.artifacts.requirements.map((item) => <option value={item.id} key={item.id}>{item.id} · {item.title}</option>)}
+                          </select>
+                        </label>
+                        <label className="wide-field"><span>问题口径</span><input value={followUpDraft.issueLabel} onChange={(event) => setFollowUpDraft((current) => ({ ...current, issueLabel: event.target.value }))} placeholder="例如：提及试用期误扣费、价格不透明或无法取消的评论" /></label>
+                        <label><span>上线版本</span><input value={followUpDraft.releaseLabel} onChange={(event) => setFollowUpDraft((current) => ({ ...current, releaseLabel: event.target.value }))} /></label>
+                        <label><span>基线开始</span><input type="date" value={followUpDraft.baselineFrom} onChange={(event) => setFollowUpDraft((current) => ({ ...current, baselineFrom: event.target.value }))} /></label>
+                        <label><span>基线结束</span><input type="date" value={followUpDraft.baselineTo} onChange={(event) => setFollowUpDraft((current) => ({ ...current, baselineTo: event.target.value }))} /></label>
+                        <label><span>回访开始</span><input type="date" value={followUpDraft.followupFrom} onChange={(event) => setFollowUpDraft((current) => ({ ...current, followupFrom: event.target.value }))} /></label>
+                        <label><span>回访结束</span><input type="date" value={followUpDraft.followupTo} onChange={(event) => setFollowUpDraft((current) => ({ ...current, followupTo: event.target.value }))} /></label>
+                        <label><span>基线问题评论</span><input type="number" min="0" value={followUpDraft.baselineMentions} onChange={(event) => setFollowUpDraft((current) => ({ ...current, baselineMentions: Number(event.target.value) }))} /></label>
+                        <label><span>基线评论总数</span><input type="number" min="0" value={followUpDraft.baselineTotal} onChange={(event) => setFollowUpDraft((current) => ({ ...current, baselineTotal: Number(event.target.value) }))} /></label>
+                        <label><span>回访问题评论</span><input type="number" min="0" value={followUpDraft.followupMentions} onChange={(event) => setFollowUpDraft((current) => ({ ...current, followupMentions: Number(event.target.value) }))} /></label>
+                        <label><span>回访评论总数</span><input type="number" min="0" value={followUpDraft.followupTotal} onChange={(event) => setFollowUpDraft((current) => ({ ...current, followupTotal: Number(event.target.value) }))} /></label>
+                        <label><span>状态</span><select value={followUpDraft.status} onChange={(event) => setFollowUpDraft((current) => ({ ...current, status: event.target.value as FollowUpPlan["status"] }))}><option value="planned">待上线</option><option value="collecting">回访中</option><option value="completed">已完成</option></select></label>
+                        <label className="wide-field"><span>备注</span><input value={followUpDraft.notes} onChange={(event) => setFollowUpDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="记录版本发布日期、外部活动或其他可能影响评论的因素" /></label>
+                        <button className="primary-action" disabled={feedbackBusy === "followup"} onClick={saveFollowUp}>保存回访计划</button>
+                      </div>
+                      <div className="followup-list">
+                        {followUps.map((plan) => {
+                          const baselineRate = followUpRate(plan.baselineMentions, plan.baselineTotal);
+                          const afterRate = followUpRate(plan.followupMentions, plan.followupTotal);
+                          const delta = baselineRate !== null && afterRate !== null ? afterRate - baselineRate : null;
+                          return (
+                            <article key={plan.id}>
+                              <header><div><code>{plan.requirementId}</code><h3>{plan.issueLabel}</h3></div><StatusBadge status={plan.status === "completed" ? "completed" : "warning"}>{plan.status === "completed" ? "已完成" : plan.status === "collecting" ? "回访中" : "待上线"}</StatusBadge></header>
+                              <div className="followup-measure">
+                                <span><small>上线前</small><b>{baselineRate === null ? "待录入" : `${baselineRate.toFixed(1)}%`}</b><em>{plan.baselineFrom} → {plan.baselineTo}</em></span>
+                                <i>→</i>
+                                <span><small>上线后</small><b>{afterRate === null ? "待录入" : `${afterRate.toFixed(1)}%`}</b><em>{plan.followupFrom} → {plan.followupTo}</em></span>
+                                <span className={delta !== null && delta < 0 ? "impact-good" : "impact-neutral"}><small>问题占比变化</small><b>{delta === null ? "待计算" : `${delta > 0 ? "+" : ""}${delta.toFixed(1)}pp`}</b><em>负值表示问题下降</em></span>
+                              </div>
+                              <footer><span>版本 {plan.releaseLabel || "未填写"}</span><p>{plan.notes || "暂无其他影响因素说明。"}</p></footer>
+                            </article>
+                          );
+                        })}
+                        {!followUps.length && <Empty title="尚未创建回访计划" detail="选择一个需求并定义上线前后相同的问题口径。" />}
+                      </div>
+                    </>
+                  ) : <Empty title="暂无可回访需求" />}
                 </section>
               )}
             </div>

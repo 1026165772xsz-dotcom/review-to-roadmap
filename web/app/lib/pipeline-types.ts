@@ -10,6 +10,22 @@ export type Review = {
   sourceUrl: string;
 };
 
+export type ReviewRelevanceDecision = {
+  reviewId: string;
+  status: "relevant" | "uncertain" | "irrelevant" | "spam";
+  reason: string;
+  confidence: number;
+  method: "model" | "deterministic";
+};
+
+export type ExcludedReview = {
+  reviewId: string;
+  category: "duplicate" | "irrelevant" | "spam";
+  reason: string;
+  confidence: number;
+  method: "model" | "deterministic";
+};
+
 export type Storefront = "us" | "cn";
 
 export type AppSearchCandidate = {
@@ -66,6 +82,18 @@ export type TestCase = {
   expectedResult: string;
 };
 
+export type VersionInsight = {
+  version: string;
+  summary: string;
+  reviewIds: string[];
+  positiveReviewIds: string[];
+  negativeReviewIds: string[];
+  strengths: string[];
+  weaknesses: string[];
+  persistentIssues: string[];
+  uncertainty: string;
+};
+
 export type AnalysisArtifacts = {
   themes: Theme[];
   findings: Finding[];
@@ -79,6 +107,7 @@ export type AnalysisArtifacts = {
     openQuestions: string[];
   };
   testCases: TestCase[];
+  versionInsights: VersionInsight[];
 };
 
 export type RunResult = {
@@ -110,6 +139,32 @@ export type RunResult = {
   rawReviews: Review[];
   cleanedReviews: Review[];
   duplicateReviewIds: string[];
+  excludedReviews: ExcludedReview[];
+  relevanceScreening: {
+    status: "completed" | "unavailable" | "failed";
+    threshold: number;
+    reviewedCount: number;
+    relevantCount: number;
+    uncertainCount: number;
+    excludedCount: number;
+    decisions: ReviewRelevanceDecision[];
+    message: string;
+  };
+  versionHistory: {
+    observedVersionCount: number;
+    observedVersions: Array<{
+      version: string;
+      reviewCount: number;
+      firstReviewDate: string;
+      lastReviewDate: string;
+    }>;
+    latestRelease: {
+      version: string;
+      releaseDate: string;
+      releaseNotes: string;
+    } | null;
+    limitations: string[];
+  };
   stats: {
     total: number;
     averageRating: number;

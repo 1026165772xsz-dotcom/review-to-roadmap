@@ -1,6 +1,8 @@
 import type {
   AppSearchCandidate,
+  ExcludedReview,
   Review,
+  ReviewRelevanceDecision,
   Storefront,
 } from "./pipeline-types";
 import {
@@ -111,6 +113,39 @@ export async function lookupAppName(
   appId: string,
   storefront: Storefront,
 ): Promise<string | null> {
+  return (await lookupAppMetadata(appId, storefront)).appName;
+}
+
+export type AppMetadata = {
+  appName: string | null;
+  currentVersion: string | null;
+  currentVersionReleaseDate: string | null;
+  releaseNotes: string | null;
+};
+
+export function appNameFromAppStoreUrl(appUrl: string): string | null {
+  try {
+    const parsed = new URL(appUrl);
+    if (parsed.hostname !== "apps.apple.com") return null;
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const idIndex = segments.findIndex((segment) => /^id\d+$/.test(segment));
+    if (idIndex < 1) return null;
+    const slug = decodeURIComponent(segments[idIndex - 1] || "").trim();
+    if (!slug || slug.toLowerCase() === "app") return null;
+    return slug
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  } catch {
+    return null;
+  }
+}
+
+export async function lookupAppMetadata(
+  appId: string,
+  storefront: Storefront,
+): Promise<AppMetadata> {
   try {
     const response = await fetch(
       `https://itunes.apple.com/lookup?id=${encodeURIComponent(appId)}&country=${storefront}`,
@@ -119,14 +154,37 @@ export async function lookupAppName(
         signal: AbortSignal.timeout(12_000),
       },
     );
-    if (!response.ok) return null;
+    if (!response.ok) {
+      return {
+        appName: null,
+        currentVersion: null,
+        currentVersionReleaseDate: null,
+        releaseNotes: null,
+      };
+    }
     const payload = (await response.json()) as {
-      results?: Array<{ trackName?: unknown }>;
+      results?: Array<{
+        trackName?: unknown;
+        version?: unknown;
+        currentVersionReleaseDate?: unknown;
+        releaseNotes?: unknown;
+      }>;
     };
-    const name = String(payload.results?.[0]?.trackName ?? "").trim();
-    return name || null;
+    const item = payload.results?.[0];
+    const text = (value: unknown) => String(value ?? "").trim() || null;
+    return {
+      appName: text(item?.trackName),
+      currentVersion: text(item?.version),
+      currentVersionReleaseDate: text(item?.currentVersionReleaseDate),
+      releaseNotes: text(item?.releaseNotes),
+    };
   } catch {
-    return null;
+    return {
+      appName: null,
+      currentVersion: null,
+      currentVersionReleaseDate: null,
+      releaseNotes: null,
+    };
   }
 }
 
@@ -181,7 +239,7 @@ export async function collectStorefrontReviews(
   let relayUsed = false;
   let pageFallbackUsed = false;
   let fallbackAppName: string | null = null;
-  const maxPages = Math.min(Math.max(options.maxPages ?? 10, 1), 10);
+  const maxPages = Math.min(Math.max(options.maxPages ?? 20, 1), 20);
   const fromTime = Date.parse(`${options.dateFrom}T00:00:00.000Z`);
   const toTime = Date.parse(`${options.dateTo}T23:59:59.999Z`);
 
@@ -363,6 +421,68 @@ export function filterReviewsForScope(
     })
     .sort((left, right) => Date.parse(right.date) - Date.parse(left.date))
     .slice(0, reviewLimit);
+}
+
+export function applyRelevanceScreening(
+  reviews: Review[],
+  decisions: ReviewRelevanceDecision[],
+  threshold = 0.85,
+): {
+  keptReviews: Review[];
+  excludedReviews: ExcludedReview[];
+  uncertainCount: number;
+  relevantCount: number;
+} {
+  if (decisions.length === 0) {
+    return {
+      keptReviews: reviews,
+      excludedReviews: [],
+      uncertainCount: 0,
+      relevantCount: 0,
+    };
+  }
+  const boundedThreshold = Math.min(Math.max(threshold, 0.5), 1);
+  const decisionById = new Map(
+    decisions.map((decision) => [decision.reviewId, decision]),
+  );
+  const excludedReviews: ExcludedReview[] = [];
+  let uncertainCount = 0;
+  let relevantCount = 0;
+
+  const keptReviews = reviews.filter((review) => {
+    const decision = decisionById.get(review.reviewId);
+    if (!decision) {
+      uncertainCount += 1;
+      return true;
+    }
+    if (decision.status === "relevant") {
+      relevantCount += 1;
+      return true;
+    }
+    if (decision.status === "uncertain") {
+      uncertainCount += 1;
+      return true;
+    }
+    if (decision.confidence < boundedThreshold) {
+      uncertainCount += 1;
+      return true;
+    }
+    excludedReviews.push({
+      reviewId: review.reviewId,
+      category: decision.status,
+      reason: decision.reason,
+      confidence: decision.confidence,
+      method: decision.method,
+    });
+    return false;
+  });
+
+  return {
+    keptReviews,
+    excludedReviews,
+    uncertainCount,
+    relevantCount,
+  };
 }
 
 export function describeReviews(reviews: Review[]) {

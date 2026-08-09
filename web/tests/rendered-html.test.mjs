@@ -19,16 +19,14 @@ test("server-renders the focused analysis home page", async () => {
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Review Intelligence \| App Store 产品分析<\/title>/i);
+  assert.match(html, /<title>Review Intelligence \| AI 评论洞察与产品规划平台<\/title>/i);
   assert.match(html, /新建 App Store 评论分析/);
   assert.match(html, /App Store 链接/);
   assert.match(html, /自动识别美国区或中国区/);
   assert.match(html, /目标与限制/);
   assert.match(html, /会作为本次模型分析指令传入/);
-  assert.match(html, /评论数量上限/);
-  assert.match(html, /减少 50 条/);
-  assert.match(html, /增加 50 条/);
-  assert.match(html, /评论日期范围/);
+  assert.match(html, /时间范围与采集数量/);
+  assert.match(html, /最多[\s\S]*1000[\s\S]*条/);
   assert.match(html, /已验证样例/);
   assert.match(html, /开始分析/);
   assert.doesNotMatch(html, /API 密钥只从服务端环境读取/);

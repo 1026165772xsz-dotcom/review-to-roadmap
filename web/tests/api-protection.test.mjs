@@ -62,7 +62,7 @@ test("enforces the server-side review cap and returns a request id", async () =>
   assert.match(response.headers.get("x-request-id") || "", /^[0-9a-f-]{36}$/i);
 
   const result = await response.json();
-  assert.equal(result.scope.reviewLimit, 100);
+  assert.equal(result.scope.reviewLimit, 500);
   assert.equal(result.source.kind, "import");
   assert.equal(result.model.status, "unavailable");
 });
@@ -97,7 +97,7 @@ test("exposes only safe public guard settings", async () => {
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.deepEqual(result, {
-    maxReviews: 100,
+    maxReviews: 1000,
     requestsPerIpHour: 3,
     inviteRequired: false,
   });

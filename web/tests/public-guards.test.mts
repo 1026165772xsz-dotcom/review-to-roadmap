@@ -39,14 +39,14 @@ test("uses conservative public-beta defaults and exposes no budget values", asyn
   await withCleanEnvironment(() => {
     const config = getPublicGuardConfig();
     assert.equal(config.enabled, false);
-    assert.equal(config.maxReviews, 100);
+    assert.equal(config.maxReviews, 1000);
     assert.equal(config.requestsPerIpHour, 3);
     assert.equal(config.modelTimeoutMs, 45_000);
     assert.equal(config.modelMaxRetries, 1);
     assert.equal(config.dailyBudgetMicrousd, 2_000_000);
     assert.equal(config.estimatedRunCostMicrousd, 20_000);
     assert.deepEqual(publicRuntimeConfig(), {
-      maxReviews: 100,
+      maxReviews: 1000,
       requestsPerIpHour: 3,
       inviteRequired: false,
     });
@@ -60,7 +60,7 @@ test("clamps unsafe environment values", async () => {
     process.env.AI_TIMEOUT_MS = "100";
     process.env.AI_MAX_RETRIES = "9";
     const config = getPublicGuardConfig();
-    assert.equal(config.maxReviews, 500);
+    assert.equal(config.maxReviews, 1000);
     assert.equal(config.requestsPerIpHour, 1);
     assert.equal(config.modelTimeoutMs, 5_000);
     assert.equal(config.modelMaxRetries, 2);

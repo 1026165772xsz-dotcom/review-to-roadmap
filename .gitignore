@@ -3,3 +3,7 @@
 .env.*
 !.env.example
 !**/.env.example
+.tools/
+outputs/
+tmp/
+web/.sites-package/

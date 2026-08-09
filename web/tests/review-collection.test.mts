@@ -1,6 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectStorefrontReviews } from "../app/lib/reviews.ts";
+import {
+  appNameFromAppStoreUrl,
+  applyRelevanceScreening,
+  collectStorefrontReviews,
+} from "../app/lib/reviews.ts";
+import type {
+  Review,
+  ReviewRelevanceDecision,
+} from "../app/lib/pipeline-types.ts";
+
+test("derives a readable app name from a valid detail URL when lookup fails", () => {
+  assert.equal(
+    appNameFromAppStoreUrl(
+      "https://apps.apple.com/us/app/workout-for-women-home-gym/id839285684",
+    ),
+    "Workout For Women Home Gym",
+  );
+  assert.equal(
+    appNameFromAppStoreUrl(
+      "https://apps.apple.com/cn/app/%E7%81%AB%E5%BD%B1%E5%BF%8D%E8%80%85/id955396648",
+    ),
+    "火影忍者",
+  );
+});
 
 const fixtureFeed = {
   feed: {
@@ -159,4 +182,83 @@ test("falls back to structured reviews on official App Store pages", async () =>
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("only excludes high-confidence irrelevant or spam reviews", () => {
+  const base = {
+    author: "Fixture",
+    rating: 3,
+    version: "1.0",
+    date: "2026-07-19T00:00:00.000Z",
+    territory: "US",
+    sourceUrl: "test-fixture",
+  };
+  const reviews: Review[] = [
+    {
+      ...base,
+      reviewId: "relevant",
+      title: "App feedback",
+      body: "The subscription page is unclear.",
+    },
+    {
+      ...base,
+      reviewId: "spam-high",
+      title: "Promotion",
+      body: "A transport-only spam fixture.",
+    },
+    {
+      ...base,
+      reviewId: "irrelevant-low",
+      title: "Unclear",
+      body: "A low-confidence irrelevant fixture.",
+    },
+    {
+      ...base,
+      reviewId: "uncertain",
+      title: "Short",
+      body: "Good",
+    },
+  ];
+  const decisions: ReviewRelevanceDecision[] = [
+    {
+      reviewId: "relevant",
+      status: "relevant",
+      reason: "Contains app feedback.",
+      confidence: 0.99,
+      method: "model",
+    },
+    {
+      reviewId: "spam-high",
+      status: "spam",
+      reason: "Promotional fixture.",
+      confidence: 0.98,
+      method: "model",
+    },
+    {
+      reviewId: "irrelevant-low",
+      status: "irrelevant",
+      reason: "Not sufficiently certain.",
+      confidence: 0.7,
+      method: "model",
+    },
+    {
+      reviewId: "uncertain",
+      status: "uncertain",
+      reason: "Too little context.",
+      confidence: 0.4,
+      method: "model",
+    },
+  ];
+
+  const result = applyRelevanceScreening(reviews, decisions, 0.85);
+  assert.deepEqual(
+    result.keptReviews.map((review) => review.reviewId),
+    ["relevant", "irrelevant-low", "uncertain"],
+  );
+  assert.deepEqual(
+    result.excludedReviews.map((review) => review.reviewId),
+    ["spam-high"],
+  );
+  assert.equal(result.uncertainCount, 2);
+  assert.equal(result.relevantCount, 1);
 });

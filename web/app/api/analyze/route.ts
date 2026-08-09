@@ -1,20 +1,29 @@
 import { NextResponse } from "next/server";
 import {
+  applyRelevanceScreening,
   cleanReviews,
   collectStorefrontReviews,
   describeReviews,
   filterReviewsForScope,
-  lookupAppName,
+  appNameFromAppStoreUrl,
+  lookupAppMetadata,
   normalizeImportedReviews,
   parseAppStoreLink,
   searchApps,
 } from "../../lib/reviews";
 import {
+  classifyReviewRelevance,
   generateArtifacts,
   getModelConfig,
   validateAndRepairArtifacts,
 } from "../../lib/model";
-import type { Review, RunResult, Storefront } from "../../lib/pipeline-types";
+import type {
+  ExcludedReview,
+  Review,
+  ReviewRelevanceDecision,
+  RunResult,
+  Storefront,
+} from "../../lib/pipeline-types";
 import {
   type AnalysisGuardContext,
   beginAnalysisGuard,
@@ -26,6 +35,7 @@ import {
   recordModelFailure,
   reserveModelBudget,
 } from "../../lib/public-guards";
+import { saveRunEvaluation } from "../../lib/evaluation-store";
 
 export const runtime = "nodejs";
 
@@ -145,7 +155,7 @@ export async function POST(request: Request) {
       Math.max(Math.floor(Number(input.reviewLimit) || 50), 1),
       publicConfig.maxReviews,
     );
-    const pageCap = 10;
+    const pageCap = 20;
     const warnings: string[] = [];
     let appId: string | null = null;
     let appName = "";
@@ -154,6 +164,7 @@ export async function POST(request: Request) {
     let partial = false;
     let sourceKind: RunResult["source"]["kind"] = "app_store_rss";
     let storefront: Storefront = "us";
+    let latestRelease: RunResult["versionHistory"]["latestRelease"] = null;
 
     if (Array.isArray(input.importedReviews) && input.importedReviews.length > 0) {
       guardContext = await beginAnalysisGuard(
@@ -282,11 +293,40 @@ export async function POST(request: Request) {
               : serverMessage,
           );
         }
-        resolvedName = appName ? appName : await lookupAppName(appId, storefront);
+        const metadata = await lookupAppMetadata(appId, storefront);
+        resolvedName = appName || metadata.appName;
+        if (metadata.currentVersion) {
+          latestRelease = {
+            version: metadata.currentVersion,
+            releaseDate: metadata.currentVersionReleaseDate || "",
+            releaseNotes: metadata.releaseNotes || "",
+          };
+        }
       }
-      appName = appName || resolvedName || "应用名称未获取";
-      if (!resolvedName) {
-        warnings.push("未能读取应用名称，报告保留 App ID 作为来源元数据。");
+      if (!resolvedName || !latestRelease) {
+        const metadata = await lookupAppMetadata(appId, storefront);
+        resolvedName ||= metadata.appName;
+        if (!latestRelease && metadata.currentVersion) {
+          latestRelease = {
+            version: metadata.currentVersion,
+            releaseDate: metadata.currentVersionReleaseDate || "",
+            releaseNotes: metadata.releaseNotes || "",
+          };
+        }
+      }
+      const urlFallback =
+        reference.kind === "detail"
+          ? appNameFromAppStoreUrl(String(input.appUrl || ""))
+          : null;
+      appName = appName || resolvedName || urlFallback || "App Store 应用";
+      if (!resolvedName && urlFallback) {
+        warnings.push(
+          "应用名称查询暂时不可用；本次使用 App Store 详情链接中的名称作为兜底。",
+        );
+      } else if (!resolvedName && !urlFallback) {
+        warnings.push(
+          "应用名称查询暂时不可用；本次使用通用名称展示，App ID 仍保留在来源元数据中。",
+        );
       }
       if (partial) {
         warnings.push("评论仅部分收集成功；结论必须结合该限制解读。");
@@ -294,13 +334,77 @@ export async function POST(request: Request) {
     }
 
     const cleaned = cleanReviews(rawReviews);
-    const cleanedReviews = filterReviewsForScope(
+    const scopeFilteredReviews = filterReviewsForScope(
       cleaned.cleanedReviews,
       dateFrom,
       dateTo,
       reviewLimit,
     );
     const duplicateReviewIds = cleaned.duplicateReviewIds;
+    const configured = getModelConfig();
+    const relevanceThreshold = Math.min(
+      Math.max(Number(process.env.RELEVANCE_EXCLUSION_THRESHOLD) || 0.85, 0.5),
+      1,
+    );
+    let relevanceDecisions: ReviewRelevanceDecision[] = [];
+    let relevanceStatus: RunResult["relevanceScreening"]["status"] =
+      configured.apiKey ? "completed" : "unavailable";
+    let relevanceMessage = configured.apiKey
+      ? "评论相关性筛选已完成。"
+      : "未配置模型密钥；相关性筛选未运行，所有非重复评论均保留。";
+
+    if (configured.apiKey) {
+      failureStage = "budget";
+      await reserveModelBudget(guardContext);
+      try {
+        failureStage = "relevance";
+        relevanceDecisions = await classifyReviewRelevance(
+          appName,
+          goal,
+          scopeFilteredReviews,
+          requestId,
+        );
+      } catch (cause) {
+        relevanceStatus = "failed";
+        relevanceMessage =
+          cause instanceof Error
+            ? `评论相关性筛选失败：${cause.message}`
+            : "评论相关性筛选失败；已按保守策略保留全部评论。";
+        warnings.push(`${relevanceMessage} 本次未因相关性判断删除评论。`);
+      }
+    } else {
+      warnings.push(relevanceMessage);
+    }
+
+    const screened = applyRelevanceScreening(
+      scopeFilteredReviews,
+      relevanceDecisions,
+      relevanceThreshold,
+    );
+    const excludedByRelevance = screened.excludedReviews;
+    const cleanedReviews = screened.keptReviews;
+    const excludedReviews: ExcludedReview[] = [
+      ...duplicateReviewIds.map((reviewId) => ({
+        reviewId,
+        category: "duplicate" as const,
+        reason: "评论 ID 或规范化后的标题、正文与已保留评论重复。",
+        confidence: 1,
+        method: "deterministic" as const,
+      })),
+      ...excludedByRelevance,
+    ];
+    const uncertainCount = screened.uncertainCount;
+    const relevantCount = screened.relevantCount;
+    if (excludedByRelevance.length > 0) {
+      warnings.push(
+        `相关性清洗移除 ${excludedByRelevance.length} 条高置信度无关或疑似刷屏评论；判断理由和置信度已保留供人工复核。`,
+      );
+    }
+    if (uncertainCount > 0) {
+      warnings.push(
+        `${uncertainCount} 条评论相关性不确定，已按保守策略保留并标记为待人工复核。`,
+      );
+    }
 
     if (cleanedReviews.length < reviewLimit) {
       warnings.push(
@@ -332,7 +436,6 @@ export async function POST(request: Request) {
     let artifacts = null;
     let modelStatus: RunResult["model"]["status"] = "completed";
     let modelMessage = "";
-    const configured = getModelConfig();
     let provider = configured.provider;
     let model = configured.model;
     let baseUrl = configured.baseUrl;
@@ -342,10 +445,6 @@ export async function POST(request: Request) {
     let revisions: RunResult["validation"]["revisions"] = [];
 
     try {
-      failureStage = "budget";
-      if (configured.apiKey) {
-        await reserveModelBudget(guardContext);
-      }
       failureStage = "model";
       const generated = await generateArtifacts(goal, cleanedReviews, requestId);
       provider = generated.provider;
@@ -414,6 +513,28 @@ export async function POST(request: Request) {
       rawReviews,
       cleanedReviews,
       duplicateReviewIds,
+      excludedReviews,
+      relevanceScreening: {
+        status: relevanceStatus,
+        threshold: relevanceThreshold,
+        reviewedCount: relevanceDecisions.length,
+        relevantCount,
+        uncertainCount,
+        excludedCount: excludedByRelevance.length,
+        decisions: relevanceDecisions,
+        message: relevanceMessage,
+      },
+      versionHistory: {
+        observedVersionCount: observedVersionHistory(cleanedReviews).length,
+        observedVersions: observedVersionHistory(cleanedReviews),
+        latestRelease,
+        limitations: [
+          "版本次数按所选时间范围内评论携带的版本号统计；没有评论的版本无法从公开评论源中观测到。",
+          latestRelease
+            ? "Apple iTunes Lookup 仅稳定提供当前版本更新说明；历史版本更新内容以评论中的用户感知变化为主。"
+            : "未取得官方当前版本更新说明；页面仅展示评论证据支持的用户感知变化。",
+        ],
+      },
       stats: describeReviews(cleanedReviews),
       artifacts,
       model: {
@@ -452,9 +573,9 @@ export async function POST(request: Request) {
         },
         {
           id: "clean",
-          label: "清洗与范围筛选",
-          status: "completed",
-          detail: `${cleanedReviews.length} 条进入分析，${duplicateReviewIds.length} 条重复被移除。`,
+          label: "清洗、去重与相关性筛选",
+          status: relevanceStatus === "failed" ? "warning" : "completed",
+          detail: `${cleanedReviews.length} 条进入分析，移除 ${duplicateReviewIds.length} 条重复及 ${excludedByRelevance.length} 条高置信度无关/刷屏评论；${uncertainCount} 条待人工复核。`,
         },
         {
           id: "model",
@@ -484,6 +605,14 @@ export async function POST(request: Request) {
       ],
     };
 
+    try {
+      await saveRunEvaluation(result);
+    } catch (cause) {
+      console.warn(
+        "Evaluation snapshot was not persisted",
+        cause instanceof Error ? cause.message : "unknown error",
+      );
+    }
     runOutcome = modelStatus === "failed" ? "failed" : "completed";
     return NextResponse.json(result, {
       headers: { "X-Request-Id": requestId },
@@ -537,4 +666,33 @@ export async function POST(request: Request) {
   } finally {
     await finishAnalysisGuard(guardContext, runOutcome);
   }
+}
+
+function observedVersionHistory(reviews: Review[]) {
+  const groups = new Map<string, Review[]>();
+  for (const review of reviews) {
+    const version = review.version.trim() || "unknown";
+    if (version.toLowerCase() === "unknown") continue;
+    const items = groups.get(version) ?? [];
+    items.push(review);
+    groups.set(version, items);
+  }
+  return [...groups.entries()]
+    .map(([version, items]) => {
+      const dates = items
+        .map((item) => item.date)
+        .filter((date) => !Number.isNaN(Date.parse(date)))
+        .sort();
+      return {
+        version,
+        reviewCount: items.length,
+        firstReviewDate: dates[0] ?? "",
+        lastReviewDate: dates.at(-1) ?? "",
+      };
+    })
+    .sort(
+      (left, right) =>
+        Date.parse(right.lastReviewDate || "1970-01-01") -
+        Date.parse(left.lastReviewDate || "1970-01-01"),
+    );
 }

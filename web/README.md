@@ -1,6 +1,10 @@
-# Review Intelligence Web
+# Review Intelligence｜AI 驱动的 App Store 评论洞察与产品规划平台
 
 这是 Review Intelligence 的全栈 Web 应用，基于 Next.js、React 和 vinext。
+
+当前版本支持评论相关性清洗与审计、动态主题发现、版本更新复盘、PRD 与测试用例生成、
+证据链校验及人工审核反馈。确定性规则负责采集、去重、统计和关联验证，模型负责运行时
+语义分类与产品方案生成。
 
 ## 命令
 
