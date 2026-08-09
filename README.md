@@ -1,4 +1,4 @@
-# Review Intelligence｜AI 驱动的 App Store 评论洞察与产品规划平台
+# App AI Review Copilot｜AI 驱动的 App Store 评论洞察与产品规划平台
 
 面向产品团队的 App Store 评论分析平台。系统可以收集美国区或中国区评论，或导入
 JSON/CSV 数据，完成清洗去重、动态主题发现、问题分析、版本规划、PRD

@@ -19,7 +19,7 @@ test("server-renders the focused analysis home page", async () => {
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Review Intelligence \| AI 评论洞察与产品规划平台<\/title>/i);
+  assert.match(html, /<title>App AI Review Copilot \| AI 评论洞察与产品规划平台<\/title>/i);
   assert.match(html, /新建 App Store 评论分析/);
   assert.match(html, /App Store 链接/);
   assert.match(html, /自动识别美国区或中国区/);

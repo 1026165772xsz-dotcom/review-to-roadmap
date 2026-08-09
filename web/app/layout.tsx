@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(origin),
-    title: "Review Intelligence | AI 评论洞察与产品规划平台",
+    title: "App AI Review Copilot | AI 评论洞察与产品规划平台",
     description:
       "将 App Store 用户评论转化为问题发现、产品需求、版本规划和测试用例。",
     icons: {
@@ -32,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
       shortcut: "/favicon.svg",
     },
     openGraph: {
-      title: "Review Intelligence｜AI 评论洞察与产品规划平台",
+      title: "App AI Review Copilot｜AI 评论洞察与产品规划平台",
       description: "App Store 评论分析、产品需求规划与测试设计平台。",
       type: "website",
       images: [
@@ -40,13 +40,13 @@ export async function generateMetadata(): Promise<Metadata> {
           url: image,
           width: 1664,
           height: 948,
-          alt: "Review Intelligence AI 评论洞察与产品规划平台",
+          alt: "App AI Review Copilot AI 评论洞察与产品规划平台",
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Review Intelligence｜AI 评论洞察与产品规划平台",
+      title: "App AI Review Copilot｜AI 评论洞察与产品规划平台",
       description: "App Store 评论分析、产品需求规划与测试设计平台。",
       images: [image],
     },

@@ -5,7 +5,7 @@ $webDirectory = Join-Path $projectRoot "web"
 $appUrl = "http://localhost:3000/"
 $localProxy = "http://127.0.0.1:7890"
 
-$host.UI.RawUI.WindowTitle = "Review Intelligence Local Server"
+$host.UI.RawUI.WindowTitle = "App AI Review Copilot Local Server"
 
 function Test-AppReady {
   $client = [System.Net.Sockets.TcpClient]::new()
@@ -40,7 +40,7 @@ function Open-AppBrowser {
 }
 
 if (Test-AppReady) {
-  Write-Host "Review Intelligence is already running. Opening the browser..." -ForegroundColor Green
+  Write-Host "App AI Review Copilot is already running. Opening the browser..." -ForegroundColor Green
   Open-AppBrowser $appUrl
   Start-Sleep -Seconds 2
   exit 0
@@ -82,7 +82,7 @@ if (Test-Path $bundledNode) {
   $nodeExecutable = $node.Source
 }
 
-Write-Host "Starting Review Intelligence..." -ForegroundColor Cyan
+Write-Host "Starting App AI Review Copilot..." -ForegroundColor Cyan
 
 Write-Host ""
 Write-Host "The browser will open automatically when the website is ready." -ForegroundColor Green

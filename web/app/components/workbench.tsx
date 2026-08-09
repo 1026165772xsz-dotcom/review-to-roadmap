@@ -1508,7 +1508,7 @@ export function Workbench() {
         <button className="brand brand-button" onClick={backHome} aria-label="返回首页">
           <span className="brand-mark">R</span>
           <span>
-            <strong>Review Intelligence</strong>
+            <strong>App AI Review Copilot</strong>
             <small>AI 评论洞察与产品规划平台</small>
           </span>
         </button>
